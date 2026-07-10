@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    body { background: #f4f6f9; color: #111; padding: 20px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1, h2, h3 { margin-bottom: 16px; }
+    .panel { background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); padding: 20px; margin-bottom: 20px; }
+    .form-grid { display: grid; gap: 15px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 15px; }
+    input, select { width: 100%; padding: 12px 14px; border: 1px solid #ccc; border-radius: 8px; }
+    button { padding: 12px 18px; border: none; border-radius: 8px; cursor: pointer; background: #2563eb; color: #fff; font-weight: 600; }
+    button.secondary { background: #6b7280; }
+    button.danger { background: #dc2626; }
+    button.small { padding: 8px 12px; font-size: 0.95rem; }
+    .message { display: none; padding: 12px 14px; border-radius: 8px; margin-top: 10px; }
+    .message.success { background: #d1fae5; color: #065f46; }
+    .message.error { background: #fee2e2; color: #991b1b; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #e5e7eb; padding: 12px 10px; text-align: left; }
+    th { background: #111827; color: #fff; }
+    .status-active { color: #047857; font-weight: 700; }
+    .status-expired { color: #b91c1c; font-weight: 700; }
+    .status-pending { color: #9a3412; font-weight: 700; }
+    .hidden { display: none; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+    .subpanel-nav button.active { background: #2563eb; color: #fff; }
+    @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Admin Panel</h1>
+
+    <div id="loginSection" class="panel">
+      <h2>Admin Login</h2>
+      <div class="form-grid">
+        <input type="text" id="adminLoginId" placeholder="Admin User ID" autocomplete="username">
+        <input type="password" id="adminLoginPass" placeholder="Password" autocomplete="current-password">
+      </div>
+      <button onclick="adminLogin()">Login as Admin</button>
+      <div id="loginMessage" class="message"></div>
+    </div>
+
+    <div id="panelSection" class="hidden">
+      <div class="subpanel-nav" style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;">
+        <button id="tabExpiry" class="secondary active" type="button" onclick="showAdminTab('expiry')">Expiry Management</button>
+        <button id="tabPassword" class="secondary" type="button" onclick="showAdminTab('password')">Change Password</button>
+        <button id="tabUsers" class="secondary" type="button" onclick="showAdminTab('users')">Configured Users</button>
+      </div>
+      <div id="expiryPanel" class="panel admin-subpanel">
+        <div class="top-actions">
+          <button onclick="logoutAdmin()" class="secondary">Logout</button>
+          <button onclick="resetForm()" class="secondary">Clear Form</button>
+        </div>
+        <div class="expiry-control" style="margin-bottom:16px; display:flex; align-items:center; gap:10px;">
+          <button id="toggleExpiryBtn" onclick="toggleExpiryEnforcement()" class="secondary">Loading...</button>
+          <span id="expiryStatusText" style="font-weight:700;"></span>
+        </div>
+        <h2>Expiry Management</h2>
+        <div class="form-grid">
+          <select id="userSelect" onchange="populateExpiryForSelectedUser()">
+            <option value="">Select a user</option>
+          </select>
+          <input type="datetime-local" id="userExpiryStart" placeholder="Expiry Start">
+          <input type="datetime-local" id="userExpiryEnd" placeholder="Expiry End">
+        </div>
+        <button onclick="saveExpiry()">Save Expiry</button>
+        <div id="adminMessage" class="message"></div>
+      </div>
+      <div id="passwordPanel" class="panel admin-subpanel hidden">
+        <h2>Change Admin Password</h2>
+        <div class="form-grid">
+          <input type="password" id="currentAdminPassword" placeholder="Current Password" autocomplete="current-password">
+          <input type="password" id="newAdminPassword" placeholder="New Password" autocomplete="new-password">
+          <input type="password" id="confirmAdminPassword" placeholder="Confirm New Password" autocomplete="new-password">
+        </div>
+        <button onclick="changeAdminPassword()">Update Password</button>
+        <div id="passwordMessage" class="message"></div>
+      </div>
+      <div id="usersPanel" class="panel admin-subpanel hidden">
+        <h2>Configured Users</h2>
+        <div style="overflow-x:auto;">
+          <table id="userListTable">
+            <thead>
+              <tr>
+                <th>User ID</th>
+                <th>Name</th>
+                <th>Expiry Start</th>
+                <th>Expiry End</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="database-connector.js"></script>
+  <script src="assect/js/database.js"></script>
+  <script>
+    const STORAGE_KEYS = {
+      users: 'erp_users',
+      adminSession: 'admin_panel_session',
+      expiryEnabled: 'erp_expiry_enabled'
+    };
+
+    async function initAdminPanel() {
+      await ensureAdminUser();
+      await loadExpirySetting();
+      await applyAdminSession();
+    }
+
+    async function ensureAdminUser() {
+      const users = await loadUsers();
+      const admin = users.find(u => u.id === 'admin');
+      if (!admin) {
+        users.push({
+          id: 'admin',
+          name: 'Administrator',
+          password: 'admin123',
+          rights: 'admin',
+          expiryStart: '',
+          expiryEnd: ''
+        });
+        await saveData(STORAGE_KEYS.users, users);
+      }
+    }
+
+    async function loadUsers() {
+      const users = await getData(STORAGE_KEYS.users);
+      return Array.isArray(users) ? users : [];
+    }
+
+    async function getData(key) {
+      try {
+        return await DBConnector.loadData(key);
+      } catch (error) {
+        console.warn('Failed to load from JSON backend, falling back to localStorage:', error);
+        return JSON.parse(localStorage.getItem(key) || '[]');
+      }
+    }
+
+    async function saveData(key, data) {
+      try {
+        await DBConnector.saveData(data, key);
+      } catch (error) {
+        console.warn('Failed to save to JSON backend, falling back to localStorage:', error);
+        localStorage.setItem(key, JSON.stringify(data));
+      }
+    }
+
+    function showMessage(id, text, type = 'success') {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = `message ${type}`;
+      el.style.display = 'block';
+      setTimeout(() => {
+        el.style.display = 'none';
+      }, 3500);
+    }
+
+    function parseDate(value) {
+      if (!value) return null;
+      const normalized = value.includes('T') ? value : `${value}T00:00:00`;
+      const date = new Date(normalized);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function isUserAccessAllowed(user) {
+      if (!user) return false;
+      const now = new Date();
+      const start = parseDate(user.expiryStart);
+      const end = parseDate(user.expiryEnd);
+      if (start && now < start) return false;
+      if (end && now > end) return false;
+      return true;
+    }
+
+    function getUserAccessError(user) {
+      if (!user) return 'Invalid admin credentials.';
+      const now = new Date();
+      const start = parseDate(user.expiryStart);
+      const end = parseDate(user.expiryEnd);
+      if (start && now < start) return `Account active from ${new Date(start).toLocaleString()}`;
+      if (end && now > end) return `Account expired on ${new Date(end).toLocaleString()}`;
+      return 'Account access is restricted.';
+    }
+
+    function safeJsonParse(value) {
+      try {
+        return JSON.parse(value);
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function getCurrentAppUser() {
+      return safeJsonParse(localStorage.getItem('erp_current_user')) || null;
+    }
+
+    function isAdminUser(user) {
+      if (!user) return false;
+      return user.rights === 'admin' || user.id === 'admin' || user.role === 'admin' || user.name === 'Administrator';
+    }
+
+    async function adminLogin() {
+      const id = document.getElementById('adminLoginId').value.trim();
+      const password = document.getElementById('adminLoginPass').value;
+      if (!id || !password) {
+        showMessage('loginMessage', 'Enter admin ID and password.', 'error');
+        return;
+      }
+      const users = await loadUsers();
+      const user = users.find(u => u.id === id && u.password === password && u.rights === 'admin');
+      if (!user) {
+        showMessage('loginMessage', 'Invalid admin credentials.', 'error');
+        return;
+      }
+      const session = { id: user.id, name: user.name, loggedAt: new Date().toISOString() };
+      localStorage.setItem(STORAGE_KEYS.adminSession, JSON.stringify(session));
+      await saveData(STORAGE_KEYS.adminSession, session);
+      await applyAdminSession();
+      showMessage('adminMessage', 'Admin login successful. You can manage users now.');
+    }
+
+    async function logoutAdmin() {
+      localStorage.removeItem(STORAGE_KEYS.adminSession);
+      await saveData(STORAGE_KEYS.adminSession, null);
+      document.getElementById('loginSection').classList.remove('hidden');
+      document.getElementById('panelSection').classList.add('hidden');
+      document.getElementById('adminLoginId').value = '';
+      document.getElementById('adminLoginPass').value = '';
+      showMessage('loginMessage', 'You have been logged out from the admin panel.', 'success');
+    }
+
+    async function applyAdminSession() {
+      const rawSession = localStorage.getItem(STORAGE_KEYS.adminSession);
+      let session = rawSession ? JSON.parse(rawSession) : null;
+      if (!session) {
+        try {
+          session = await getData(STORAGE_KEYS.adminSession);
+        } catch (err) {
+          session = null;
+        }
+      }
+
+      let loggedIn = false;
+      if (session && session.id) {
+        const users = await loadUsers();
+        const user = users.find(u => u.id === session.id && u.rights === 'admin');
+        if (user) {
+          loggedIn = true;
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.adminSession);
+          await saveData(STORAGE_KEYS.adminSession, null);
+        }
+      }
+
+      document.getElementById('loginSection').classList.toggle('hidden', loggedIn);
+      document.getElementById('panelSection').classList.toggle('hidden', !loggedIn);
+      if (loggedIn) {
+        document.getElementById('adminMessage').style.display = 'none';
+        await loadUserOptions();
+        showAdminTab('expiry');
+      }
+    }
+
+    function showAdminTab(tab) {
+      const tabs = ['expiry', 'password', 'users'];
+      tabs.forEach(name => {
+        const panel = document.getElementById(`${name}Panel`);
+        const button = document.getElementById(`tab${name.charAt(0).toUpperCase() + name.slice(1)}`);
+        if (panel) panel.classList.toggle('hidden', name !== tab);
+        if (button) button.classList.toggle('active', name === tab);
+      });
+    }
+
+    async function loadExpirySetting() {
+      let enabled = await DBConnector.loadData(STORAGE_KEYS.expiryEnabled);
+      if (enabled === undefined || enabled === null || (Array.isArray(enabled) && enabled.length === 0)) {
+        const stored = localStorage.getItem(STORAGE_KEYS.expiryEnabled);
+        enabled = stored === null ? true : stored !== 'false';
+      } else {
+        enabled = String(enabled) !== 'false';
+      }
+
+      await saveData(STORAGE_KEYS.expiryEnabled, enabled ? 'true' : 'false');
+      updateExpirySettingUI(enabled);
+    }
+
+    function updateExpirySettingUI(enabled) {
+      const isEnabled = typeof enabled === 'boolean' ? enabled : localStorage.getItem(STORAGE_KEYS.expiryEnabled) !== 'false';
+      const btn = document.getElementById('toggleExpiryBtn');
+      const status = document.getElementById('expiryStatusText');
+      if (!btn || !status) return;
+      btn.textContent = isEnabled ? 'Disable Expiry' : 'Enable Expiry';
+      status.textContent = isEnabled ? 'Expiry blocking active' : 'Expiry blocking disabled';
+    }
+
+    async function toggleExpiryEnforcement() {
+      const current = localStorage.getItem(STORAGE_KEYS.expiryEnabled) !== 'false';
+      const nextValue = current ? 'false' : 'true';
+      localStorage.setItem(STORAGE_KEYS.expiryEnabled, nextValue);
+      await saveData(STORAGE_KEYS.expiryEnabled, nextValue);
+      updateExpirySettingUI(nextValue === 'true');
+      showMessage('adminMessage', current ? 'Expiry enforcement disabled.' : 'Expiry enforcement enabled.', 'success');
+    }
+
+    async function saveExpiry() {
+      const id = document.getElementById('userSelect').value;
+      const expiryStart = document.getElementById('userExpiryStart').value;
+      const expiryEnd = document.getElementById('userExpiryEnd').value;
+
+      if (!id) {
+        showMessage('adminMessage', 'Select a user before saving expiry.', 'error');
+        return;
+      }
+
+      if (expiryStart && expiryEnd && new Date(expiryStart) > new Date(expiryEnd)) {
+        showMessage('adminMessage', 'Expiry start date cannot be after expiry end date.', 'error');
+        return;
+      }
+
+      const users = await loadUsers();
+      const existingIndex = users.findIndex(u => u.id === id);
+      if (existingIndex === -1) {
+        showMessage('adminMessage', 'Selected user not found.', 'error');
+        return;
+      }
+
+      users[existingIndex].expiryStart = expiryStart || '';
+      users[existingIndex].expiryEnd = expiryEnd || '';
+
+      await saveData(STORAGE_KEYS.users, users);
+      await loadUserOptions();
+      showMessage('adminMessage', 'Expiry dates saved successfully.');
+    }
+
+    async function changeAdminPassword() {
+      const currentPassword = document.getElementById('currentAdminPassword').value.trim();
+      const newPassword = document.getElementById('newAdminPassword').value.trim();
+      const confirmPassword = document.getElementById('confirmAdminPassword').value.trim();
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        showMessage('passwordMessage', 'Fill in all password fields.', 'error');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showMessage('passwordMessage', 'New password and confirmation must match.', 'error');
+        return;
+      }
+      const session = JSON.parse(localStorage.getItem(STORAGE_KEYS.adminSession) || 'null');
+      if (!session || !session.id) {
+        showMessage('passwordMessage', 'Admin session not found.', 'error');
+        return;
+      }
+      const users = await loadUsers();
+      const adminIndex = users.findIndex(u => u.id === session.id && u.rights === 'admin');
+      if (adminIndex === -1) {
+        showMessage('passwordMessage', 'Admin user not found.', 'error');
+        return;
+      }
+      if (users[adminIndex].password !== currentPassword) {
+        showMessage('passwordMessage', 'Current password is incorrect.', 'error');
+        return;
+      }
+      users[adminIndex].password = newPassword;
+      await saveData(STORAGE_KEYS.users, users);
+      document.getElementById('currentAdminPassword').value = '';
+      document.getElementById('newAdminPassword').value = '';
+      document.getElementById('confirmAdminPassword').value = '';
+      showMessage('passwordMessage', 'Admin password updated successfully.');
+    }
+
+    async function changeUserPasswordFromAdmin(userId) {
+      if (!userId) return;
+      if (userId === 'admin') {
+        showMessage('adminMessage', 'Use the admin password panel to update the administrator password.', 'error');
+        return;
+      }
+      const newPassword = prompt(`Enter new password for ${userId}:`);
+      if (!newPassword) return;
+      const users = await loadUsers();
+      const index = users.findIndex(u => u.id === userId);
+      if (index === -1) {
+        showMessage('adminMessage', 'Selected user not found.', 'error');
+        return;
+      }
+      users[index].password = newPassword;
+      await saveData(STORAGE_KEYS.users, users);
+      await loadUserOptions();
+      showMessage('adminMessage', `Password updated for ${userId}.`);
+    }
+
+    function renderUserList(users) {
+      const tbody = document.querySelector('#userListTable tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      users.forEach(user => {
+        if (!user.id) return;
+        const row = document.createElement('tr');
+        const status = isUserAccessAllowed(user) ? 'Active' : 'Expired/Blocked';
+        row.innerHTML = `
+          <td>${user.id}</td>
+          <td>${user.name || ''}</td>
+          <td>${user.expiryStart || '-'}</td>
+          <td>${user.expiryEnd || '-'}</td>
+          <td>${status}</td>
+          <td>
+            <button type="button" class="small secondary" onclick="editUser('${user.id}')">Edit Expiry</button>
+            <button type="button" class="small" onclick="changeUserPasswordFromAdmin('${user.id}')">Change Password</button>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    async function loadUserOptions() {
+      const users = await loadUsers();
+      const select = document.getElementById('userSelect');
+      if (!select) return;
+      const currentValue = select.value;
+      select.innerHTML = '<option value="">Select a user</option>';
+      users.forEach(user => {
+        if (!user.id) return;
+        const option = document.createElement('option');
+        option.value = user.id;
+        option.textContent = `${user.id} - ${user.name || user.id}`;
+        select.appendChild(option);
+      });
+      if (currentValue) {
+        select.value = currentValue;
+      }
+      renderUserList(users);
+    }
+
+    function editUser(userId) {
+      const select = document.getElementById('userSelect');
+      if (!select) return;
+      select.value = userId;
+      populateExpiryForSelectedUser();
+      document.getElementById('userExpiryStart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function populateExpiryForSelectedUser() {
+      const id = document.getElementById('userSelect').value;
+      const users = await loadUsers();
+      const user = users.find(u => u.id === id);
+      document.getElementById('userExpiryStart').value = user ? user.expiryStart || '' : '';
+      document.getElementById('userExpiryEnd').value = user ? user.expiryEnd || '' : '';
+    }
+
+    function resetForm() {
+      document.getElementById('userSelect').value = '';
+      document.getElementById('userExpiryStart').value = '';
+      document.getElementById('userExpiryEnd').value = '';
+      localStorage.removeItem('erp_admin_selected_user');
+      document.getElementById('adminMessage').style.display = 'none';
+    }
+
+    initAdminPanel();
+  </script>
+</body>
+</html>

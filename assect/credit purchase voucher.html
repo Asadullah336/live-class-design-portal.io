@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- <link rel="stylesheet" href="css/style.css"> -->
+
+<title>Credit Purchase Voucher System</title>
+
+<style>
+
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:Arial;
+}
+
+body{
+  background:#f3f4f6;
+  padding:20px;
+}
+
+.container{
+  max-width:1500px;
+  margin:auto;
+}
+
+.card{
+  background:white;
+  padding:20px;
+  border-radius:10px;
+  margin-bottom:20px;
+  box-shadow:0 2px 5px rgba(0,0,0,0.1);
+}
+
+h1,h2{
+  margin-bottom:20px;
+  color:#111827;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:15px;
+  margin-bottom:15px;
+}
+
+input,
+select,
+textarea{
+  width:100%;
+  padding:12px;
+  border:1px solid #ccc;
+  border-radius:5px;
+}
+
+textarea{
+  resize:none;
+  height:80px;
+}
+
+button{
+  padding:10px 15px;
+  border:none;
+  border-radius:5px;
+  color:white;
+  cursor:pointer;
+  margin-right:5px;
+}
+
+.new-btn{ background:#2563eb; }
+.save-btn{ background:green; }
+.edit-btn{ background:orange; }
+.delete-btn{ background:red; }
+.print-btn{ background:#9333ea; }
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin-top:20px;
+}
+
+table th,
+table td{
+  border:1px solid #ddd;
+  padding:10px;
+  text-align:left;
+}
+
+table th{
+  background:#111827;
+  color:white;
+}
+
+.search-box{
+  margin-bottom:15px;
+}
+
+.search-box input{
+  width:350px;
+}
+
+.no-data{
+  color:red;
+  text-align:center;
+  font-weight:bold;
+}
+
+#printSection{
+  display:none;
+}
+
+/* TOAST NOTIFICATION */
+.toast{
+  position:fixed;
+  top:20px;
+  left:50%;
+  transform:translateX(-50%) translateY(-12px);
+  background:rgba(0,0,0,0.9);
+  color:#fff;
+  padding:12px 18px;
+  border-radius:6px;
+  box-shadow:0 6px 18px rgba(0,0,0,0.25);
+  opacity:0;
+  transition:opacity .22s ease, transform .22s ease;
+  z-index:99999;
+  pointer-events:none;
+  max-width:90%;
+  text-align:center;
+}
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
+.toast.error{ background:#b91c1c; }
+.toast.success{ background:#059669; }
+
+/* ================= PRINT STYLE ================= */
+
+@media print{
+
+  body *{
+    visibility:hidden;
+  }
+
+  #printSection,
+  #printSection *{
+    visibility:visible;
+  }
+
+  #printSection{
+    display:block;
+    position:absolute;
+    left:0;
+    top:0;
+    width:100%;
+    background:white;
+    padding:20px;
+  }
+
+  #printSection table{
+    width:100%;
+    border-collapse:collapse;
+  }
+
+  #printSection table th,
+  #printSection table td{
+    border:1px solid black;
+    padding:10px;
+  }
+
+  #printSection table th{
+    background:#ddd !important;
+    color:black !important;
+  }
+
+  .company-print-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    border-bottom:2px solid #000;
+    padding-bottom:10px;
+    margin-bottom:15px;
+  }
+
+  .company-print-left,
+  .company-print-center,
+  .company-print-right{
+    flex:1;
+  }
+
+  .company-print-left{ text-align:left; }
+  .company-print-center{ text-align:center; }
+  .company-print-right{ text-align:right; }
+
+  .company-print-header img{
+    height: 160px;
+    width: 200px;
+  }
+
+  .company-name{
+    font-size:35px;
+    font-weight:bold;
+    margin-left:30px;
+  }
+
+  .company-address{
+    font-size:25px;
+  }
+
+}
+
+</style>
+
+<script src="../database-connector.js"></script>
+</head>
+
+<body>
+
+<div class="company-print-header" id="companyPrintHeader"></div>
+
+<div class="container">
+
+  <div class="card">
+    <h1>Credit Purchase Payment Voucher</h1>
+    <button class="new-btn" onclick="newVoucher()">New Voucher</button>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <input type="date" id="voucherDate">
+      <input type="text" id="voucherNo" readonly>
+      <input type="text" id="supplierName" placeholder="Supplier Name" onkeyup="updateRemainingBalanceForSupplier()">
+      <input type="number" id="remainingBalance" placeholder="Remaining Balance" readonly>
+
+      <select id="paymentType">
+        <option value="">Select Payment Type</option>
+        <option value="Cash">Cash</option>
+        <option value="Bank">Bank</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Payment Details</h2>
+
+    <div class="grid">
+      <input type="text" id="accountName" placeholder="Account Name">
+      <input type="number" id="amount" placeholder="Amount">
+    </div>
+
+    <textarea id="remarks" placeholder="Remarks"></textarea>
+
+    <br><br>
+
+    <button class="save-btn" onclick="saveVoucher()">Save Voucher</button>
+  </div>
+
+  <div class="card">
+    <h2>Search Voucher</h2>
+    <input type="text" id="searchVoucher" onkeyup="searchVoucherList()" placeholder="Search Voucher / Supplier">
+  </div>
+
+  <div class="card">
+    <h2>Voucher List</h2>
+    <button class="print-btn" onclick="printSearchList()">Print Search List</button>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Date</th>
+          <th>Voucher No</th>
+          <th>Supplier</th>
+          <th>Balance</th>
+          <th>Payment</th>
+          <th>Account</th>
+          <th>Amount</th>
+          <th>Remarks</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="voucherTable"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<div id="printSection"></div>
+
+<div id="toast" class="toast" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+
+const STORAGE_KEY = "creditPurchaseVouchers";
+let vouchers = [];
+let editIndex = -1;
+let toastTimer = null;
+
+function showToast(message, type = 'success', duration = 3000) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = message;
+  el.className = `toast ${type} show`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.className = 'toast';
+    toastTimer = null;
+  }, duration);
+}
+
+function parseStoredVouchers() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+async function loadVouchersFromServer() {
+  try {
+    if (window.DBConnector && typeof window.DBConnector.loadData === "function") {
+      const data = await window.DBConnector.loadData(STORAGE_KEY);
+      return Array.isArray(data) ? data : [];
+    }
+  } catch (error) {
+    // fallback below
+  }
+
+  try {
+    const response = await fetch("/load-data", { cache: "no-store" });
+    if (!response.ok) return [];
+    const db = await response.json();
+    return Array.isArray(db && db[STORAGE_KEY]) ? db[STORAGE_KEY] : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+async function initializeVouchers() {
+  const localData = parseStoredVouchers();
+
+  // If there is local data, show it immediately so list appears after refresh
+  if (Array.isArray(localData) && localData.length) {
+    vouchers = localData;
+    displayVoucherList();
+  }
+
+  // Then attempt to load server data and replace/seed local storage if needed
+  const serverData = await loadVouchersFromServer();
+  if (Array.isArray(serverData) && serverData.length) {
+    // If no local data, seed localStorage with server data
+    if (!Array.isArray(localData) || localData.length === 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serverData));
+    }
+    vouchers = serverData;
+    displayVoucherList();
+  }
+
+  if (!Array.isArray(vouchers)) vouchers = [];
+
+  // Ensure list is displayed at least once
+  displayVoucherList();
+  generateVoucherNumber();
+}
+
+async function persistVouchers(list) {
+  vouchers = Array.isArray(list) ? list : [];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(vouchers));
+
+  // Also attempt to persist via DBConnector (which tries multiple endpoints)
+  try {
+    if (window.DBConnector && typeof window.DBConnector.saveData === 'function') {
+      await window.DBConnector.saveData(vouchers, STORAGE_KEY);
+    } else {
+      await fetch('/save-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: STORAGE_KEY, data: vouchers })
+      });
+    }
+  } catch (error) {
+    console.warn('Failed to save credit purchase vouchers to server:', error);
+  }
+}
+
+/* VOUCHER NUMBER */
+function generateVoucherNumber(){
+  let last = localStorage.getItem("creditPurchaseVoucherLastNo");
+  last = last ? Number(last) + 1 : 1;
+
+  localStorage.setItem("creditPurchaseVoucherLastNo", last);
+
+  document.getElementById("voucherNo").value =
+    "CPV-" + String(last).padStart(4,"0");
+}
+
+function getSupplierOpeningBalance(name) {
+  if (!name) return "";
+  let suppliers = [];
+  try {
+    suppliers = JSON.parse(localStorage.getItem('suppliers') || '[]');
+  } catch (e) {
+    suppliers = [];
+  }
+  let normalized = name.trim().toLowerCase();
+  let found = suppliers.find(s => (s.name || '').trim().toLowerCase() === normalized);
+  return found ? found.opening || '' : '';
+}
+
+function updateRemainingBalanceForSupplier() {
+  let name = document.getElementById('supplierName').value;
+  document.getElementById('remainingBalance').value = getSupplierOpeningBalance(name);
+}
+
+/* SAVE */
+async function saveVoucher(){
+
+  const dateEl = document.getElementById('voucherDate');
+  const noEl = document.getElementById('voucherNo');
+  const supplierEl = document.getElementById('supplierName');
+  const balanceEl = document.getElementById('remainingBalance');
+  const paymentEl = document.getElementById('paymentType');
+  const accountEl = document.getElementById('accountName');
+  const amountEl = document.getElementById('amount');
+  const remarksEl = document.getElementById('remarks');
+
+  let voucher = {
+    date: dateEl ? dateEl.value : '',
+    voucherNo: noEl ? noEl.value : '',
+    supplier: supplierEl ? supplierEl.value : '',
+    balance: balanceEl ? balanceEl.value : '',
+    payment: paymentEl ? paymentEl.value : '',
+    account: accountEl ? accountEl.value : '',
+    amount: amountEl ? amountEl.value : '',
+    remarks: remarksEl ? remarksEl.value : ''
+  };
+
+  if(!voucher.date || !voucher.supplier || !voucher.amount){
+    alert("Please Fill All Fields");
+    return;
+  }
+
+  if(editIndex === -1){
+    vouchers.push(voucher);
+  }else{
+    vouchers[editIndex] = voucher;
+    editIndex = -1;
+  }
+
+  await persistVouchers(vouchers);
+  displayVoucherList();
+  newVoucher();
+  showToast('Voucher saved successfully', 'success', 3000);
+}
+
+/* DISPLAY */
+function displayVoucherList(data = vouchers){
+
+  let table = document.getElementById("voucherTable");
+  table.innerHTML = "";
+
+  const list = Array.isArray(data) ? data : [];
+
+  if(list.length === 0){
+    table.innerHTML = `<tr><td colspan="10" class="no-data">No Voucher Found</td></tr>`;
+    return;
+  }
+
+  list.forEach((v, i)=>{
+
+    let realIndex = vouchers.indexOf(v);
+
+    table.innerHTML += `
+      <tr>
+        <td>${realIndex+1}</td>
+        <td>${v.date || ""}</td>
+        <td>${v.voucherNo || ""}</td>
+        <td>${v.supplier || ""}</td>
+        <td>${v.balance || ""}</td>
+        <td>${v.payment || ""}</td>
+        <td>${v.account || ""}</td>
+        <td>${v.amount || ""}</td>
+        <td>${v.remarks || ""}</td>
+        <td>
+          <button class="edit-btn" onclick="editVoucher(${realIndex})">Edit</button>
+          <button class="delete-btn" onclick="deleteVoucher(${realIndex})">Delete</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+/* SEARCH */
+function searchVoucherList(){
+  const searchEl = document.getElementById('searchVoucher');
+  let val = (searchEl && searchEl.value ? searchEl.value : "").toLowerCase();
+
+  let filtered = vouchers.filter(v =>
+    (v.voucherNo || "").toLowerCase().includes(val) ||
+    (v.supplier || "").toLowerCase().includes(val)
+  );
+
+  displayVoucherList(filtered);
+}
+
+/* EDIT */
+function editVoucher(i){
+  let v = vouchers[i];
+  document.getElementById('voucherDate').value = v.date || '';
+  document.getElementById('voucherNo').value = v.voucherNo || '';
+  document.getElementById('supplierName').value = v.supplier || '';
+  document.getElementById('remainingBalance').value = getSupplierOpeningBalance(v.supplier || '');
+  document.getElementById('paymentType').value = v.payment || '';
+  document.getElementById('accountName').value = v.account || '';
+  document.getElementById('amount').value = v.amount || '';
+  document.getElementById('remarks').value = v.remarks || '';
+  editIndex = i;
+}
+
+/* DELETE */
+async function deleteVoucher(i){
+  if(confirm("Delete Voucher?")){
+    vouchers.splice(i,1);
+    await persistVouchers(vouchers);
+    displayVoucherList();
+    showToast('Voucher deleted', 'success', 2000);
+  }
+}
+
+/* NEW */
+function newVoucher(){
+  document.getElementById('voucherDate').value = "";
+  document.getElementById('supplierName').value = "";
+  document.getElementById('remainingBalance').value = "";
+  document.getElementById('paymentType').value = "";
+  document.getElementById('accountName').value = "";
+  document.getElementById('amount').value = "";
+  document.getElementById('remarks').value = "";
+
+  editIndex = -1;
+  generateVoucherNumber();
+}
+
+/* PRINT */
+function printSearchList(){
+
+  const searchEl = document.getElementById('searchVoucher');
+  let val = (searchEl && searchEl.value ? searchEl.value : '').toLowerCase();
+
+  let filtered = vouchers.filter(v =>
+    (v.voucherNo || '').toLowerCase().includes(val) ||
+    (v.supplier || '').toLowerCase().includes(val)
+  );
+
+  let rows = filtered.map((v,i)=>`
+    <tr>
+      <td>${i+1}</td>
+      <td>${v.date}</td>
+      <td>${v.voucherNo}</td>
+      <td>${v.supplier}</td>
+      <td>${v.amount}</td>
+    </tr>
+  `).join("");
+
+  const info = JSON.parse(localStorage.getItem("erp_company_info") || "{}");
+
+  document.getElementById("printSection").innerHTML = `
+    
+    <div class="company-print-header">
+
+      <div class="company-print-left">
+        ${info.logoDataUrl ? `<img src="${info.logoDataUrl}">` : ""}
+      </div>
+
+      <div class="company-print-center">
+        <div class="company-name">${info.companyName || ""}</div>
+      </div>
+
+      <div class="company-print-right">
+        <div class="company-address">${info.address || ""}</div>
+      </div>
+
+    </div>
+
+    <h2>Credit Purchase Voucher List</h2>
+
+    <table>
+      <tr>
+        <th>ID</th>
+        <th>Date</th>
+        <th>Voucher</th>
+        <th>Supplier</th>
+        <th>Amount</th>
+      </tr>
+      ${rows}
+    </table>
+  `;
+
+  setTimeout(()=>window.print(),300);
+}
+
+/* INIT */
+initializeVouchers();
+
+</script>
+
+<script>
+function getCompanyInfoForPrint(){
+  try{return JSON.parse(localStorage.getItem('erp_company_info')||'null')||{}}catch(e){return{}}
+}
+function getCompanyPrintHeaderHtml(){
+  const info=getCompanyInfoForPrint();
+  const logo=info.logoDataUrl?`<img src="${info.logoDataUrl}" alt="Company Logo">`:'';
+  const name=info.companyName?`<div class="company-name">${info.companyName}</div>`:'';
+  const address=info.address?`<div class="company-address">${info.address}</div>`:'';
+  return `<div class="company-print-header-inner"><div class="left">${logo}</div><div class="center">${name}</div><div class="right">${address}</div></div>`;
+}
+function renderCompanyPrintHeader(){
+  const header=document.getElementById('companyPrintHeader');
+  if(header){header.innerHTML=getCompanyPrintHeaderHtml(); header.style.display='none';}
+}
+renderCompanyPrintHeader();
+</script>
+
+<script src="js/database.js"></script>
+  <script src="../database-connector.js"></script>
+</body>
+</html>
+
+

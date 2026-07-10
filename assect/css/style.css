@@ -1,0 +1,33 @@
+ .company-print-header img {
+    max-height: 800px;
+    max-width: 130%;
+    display: inline-block;
+    /* margin-bottom:10px; */
+  }
+  .company-print-header .company-name {
+    font-size: 35px;
+    font-weight: bold;
+    margin-left: 80px;
+    /* margin-bottom:5px; */
+  }
+  .company-print-header .company-address {
+    font-size: 25px;
+    color:#252424;
+    white-space:pre-wrap;
+  }
+
+
+   /* .company-print-header img{
+    height: 160px;
+    width: 200px;
+  }
+
+  .company-name{
+    font-size:35px;
+    font-weight:bold;
+    margin-left:30px;
+  }
+
+  .company-address{
+    font-size:25px;
+  } */
