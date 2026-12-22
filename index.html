@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<!--
+  ============ ONLINE DATA SETUP (do this once) ============
+  Search this file for:  cloudDb:
+  Paste your Firebase Realtime Database address there, and change cloudSecret to your own long secret text.
+  After that, accounts, classes, rights and notes are the same on every PC and phone that opens this file.
+  ===========================================================
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>LiveClass Portal</title>
+<!-- Live calls use WebRTC through the free PeerJS cloud broker. Needs internet. -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --bg:#0e1014; --panel:#161920; --panel2:#1d2129; --line:#2a2f3a; --fg:#eceef3; --muted:#9aa2b2;
+  --accent:#5b8cff; --accent-ink:#fff; --danger:#ea4b4b; --ok:#3ccf91; --warn:#f2b84b;
+  --r:14px; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-left:env(safe-area-inset-left,0);padding-right:env(safe-area-inset-right,0)}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0;line-height:1.2}
+h2{font-size:1.25rem} h3{font-size:1rem}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--panel2);padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:#3a4150}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.ghost{background:transparent}
+.btn.sm{padding:5px 11px;font-size:.85rem;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+label{display:grid;gap:6px;font-size:.85rem;color:var(--muted);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.err{color:#ff8d8d;font-size:.9rem;min-height:1.3em}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;font-size:1.1rem}
+.logo i{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#7c5bff);display:grid;place-items:center}
+.logo svg{width:18px;height:18px;fill:#fff}
+.badge{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.badge.admin{color:#ffb86b;border-color:#5a4122} .badge.teacher{color:#7ee0b5;border-color:#1f5a41} .badge.student{color:#8fb2ff;border-color:#253a66}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:100;display:grid;gap:8px;pointer-events:none;width:min(92vw,420px)}
+#toast div{background:#262b36;border:1px solid var(--line);padding:10px 14px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.45);animation:tin .2s}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+
+/* auth */
+.auth{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(900px 500px at 70% -10%,rgba(91,140,255,.18),transparent 60%),var(--bg)}
+.auth .card{width:min(420px,100%);display:grid;gap:16px}
+.auth form{display:grid;gap:14px}
+.notice{background:#1b2638;border:1px solid #2c4372;border-radius:12px;padding:12px 14px;font-size:.9rem;display:grid;gap:10px}
+
+/* app */
+header.top{position:sticky;top:0;z-index:20;background:rgba(14,16,20,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.top-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;margin-left:12px;overflow-x:auto;min-width:0;flex:1}
+.tabs button{background:none;border:0;color:var(--muted);padding:8px 12px;border-radius:9px;cursor:pointer;font-weight:600;white-space:nowrap}
+.tabs button.on{background:var(--panel2);color:var(--fg)}
+.me{display:flex;align-items:center;gap:10px;margin-left:auto}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--panel2);border:1px solid var(--line);flex:none}
+main.wrap{max-width:1100px;margin:0 auto;padding:22px 16px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.cls{display:grid;gap:12px;align-content:start}
+.cls .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);padding:2px 8px;border-radius:8px;letter-spacing:.08em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>label{flex:1;min-width:150px}
+.table{width:100%;border-collapse:collapse;font-size:.92rem}
+.table th,.table td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.table th{color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em}
+.scroll-x{overflow-x:auto}
+.stack{display:grid;gap:18px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+textarea.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;min-height:90px}
+.empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r)}
+
+/* prejoin */
+.pre{min-height:100%;display:grid;place-items:center;padding:20px 16px}
+.pre-in{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;width:min(1000px,100%);align-items:center}
+.pv{position:relative;aspect-ratio:16/10;background:#000;border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
+.pv video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.pv .off{position:absolute;inset:0;display:grid;place-items:center;background:#15181f}
+.pv .ctl{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:12px}
+.round{width:46px;height:46px;border-radius:50%;border:1px solid #3a4150;background:#2a2f3a;display:grid;place-items:center;cursor:pointer;flex:none}
+.round svg{width:22px;height:22px;fill:#fff}
+.round.off{background:var(--danger);border-color:var(--danger)}
+.round.on{background:var(--accent);border-color:var(--accent)}
+.round:hover{filter:brightness(1.15)}
+.big-av{width:84px;height:84px;border-radius:50%;background:#2b3140;display:grid;place-items:center;font-size:2rem;font-weight:700}
+
+/* meeting */
+#meetView{position:fixed;inset:0;display:flex;flex-direction:column;background:#0b0c10;z-index:50}
+.m-top{display:flex;align-items:center;gap:12px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top,0px));border-bottom:1px solid #1b1e26}
+.m-top .t{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:.8rem;padding:3px 10px;border-radius:99px;background:#1c202a;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.live{color:#ff8d8d;border-color:#5a2a2a}
+.m-body{flex:1;display:flex;min-height:0}
+.stage{flex:1;min-width:0;padding:12px;display:grid;gap:10px;grid-auto-rows:1fr;align-content:stretch;overflow:auto;position:relative}
+.stage.spot{display:flex;flex-direction:column}
+.tile{position:relative;background:#14171d;border:2px solid transparent;border-radius:14px;overflow:hidden;min-height:120px;cursor:pointer}
+.tile video{width:100%;height:100%;object-fit:cover;background:#000;display:block}
+.tile.share video{object-fit:contain}
+.tile.me video{transform:scaleX(-1)}
+.tile.me.share video{transform:none}
+.tile.speaking{border-color:var(--ok)}
+.tile .av{position:absolute;inset:0;display:grid;place-items:center;background:#171a21}
+.tile .nm{position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.6);padding:2px 9px;border-radius:8px;font-size:.82rem;display:flex;gap:6px;align-items:center;max-width:calc(100% - 20px)}
+.tile .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .st{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+.tile .st i{background:rgba(0,0,0,.65);border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-style:normal}
+.tile .st svg{width:16px;height:16px;fill:#fff}
+.tile .st .mutei{background:var(--danger)}
+.tile .st .handi{background:var(--warn)} .tile .st .handi svg{fill:#222}
+.stage.spot .tile{flex:none;height:120px;width:180px}
+.stage.spot .strip{display:flex;gap:10px;overflow-x:auto;flex:none}
+.stage.spot .tile.pinned{flex:1;width:auto;height:auto;min-height:0;order:-1}
+.m-side{width:340px;flex:none;border-left:1px solid #1b1e26;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.side-tabs{display:flex;border-bottom:1px solid var(--line)}
+.side-tabs button{flex:1;background:none;border:0;padding:12px;cursor:pointer;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
+.side-tabs button.on{color:var(--fg);border-color:var(--accent)}
+.side-close{display:none}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column}
+.msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{display:grid;gap:3px;max-width:92%}
+.msg.mine{align-self:flex-end}
+.msg .who{font-size:.75rem;color:var(--muted)}
+.msg .b{background:var(--panel2);border:1px solid var(--line);padding:8px 12px;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.mine .b{background:#25365e;border-color:#31498a}
+.sys{align-self:center;font-size:.78rem;color:var(--muted);background:var(--bg);padding:2px 10px;border-radius:99px}
+.fcard{display:grid;gap:8px;min-width:200px}
+.fcard .fi{display:flex;gap:10px;align-items:center}
+.fcard .ico{width:38px;height:38px;border-radius:9px;background:#34190f;color:#ffb38a;display:grid;place-items:center;font-weight:800;font-size:.7rem;flex:none}
+.fcard .ico.pdf{background:#4a1b1b;color:#ff9b9b}
+.fcard .fn{font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+.fcard img{max-width:100%;border-radius:8px;max-height:180px;object-fit:cover}
+.prog{height:5px;background:var(--bg);border-radius:9px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);width:0}
+.compose{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:flex-end}
+.compose textarea{resize:none;max-height:110px;min-height:42px;flex:1}
+.ppl{overflow:auto;padding:8px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px}
+.pr:hover{background:var(--panel2)}
+.pr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr svg{width:17px;height:17px;fill:var(--muted)}
+.pr svg.bad{fill:var(--danger)}
+.m-bar{display:flex;justify-content:center;align-items:center;gap:10px;padding:10px 12px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #1b1e26;flex-wrap:wrap}
+.cb{position:relative;display:grid;gap:2px;justify-items:center;background:none;border:0;cursor:pointer;color:var(--fg);padding:0}
+.cb small{font-size:.68rem;color:var(--muted)}
+.cb .round{width:50px;height:50px}
+.cb .dot{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;font-size:.65rem;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 4px}
+.status{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#2a2f3a;border:1px solid var(--line);padding:8px 16px;border-radius:99px;z-index:5;font-size:.9rem;display:flex;gap:10px;align-items:center;max-width:90%}
+.spin{width:14px;height:14px;border:2px solid #555;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (max-width:820px){
+  .pre-in{grid-template-columns:1fr}
+  .m-side{position:fixed;inset:0;width:auto;z-index:60;border:0}
+  .side-close{display:grid}
+  .cb small{display:none}
+  .cb .round{width:46px;height:46px}
+  .tabs{order:5;flex-basis:100%;margin-left:0}
+  .stage.spot .tile{width:130px;height:90px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ---- test mode, reactions, modals ---- */
+.m-body{position:relative}
+.modal{position:fixed;inset:0;background:rgba(5,7,10,.78);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:20px 12px;overflow:auto}
+.modal-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;width:min(780px,100%);display:grid;gap:14px}
+.modal-card label{display:grid;gap:5px;font-size:.85rem;color:var(--muted);font-weight:600}
+.modal-card input,.modal-card select,.modal-card textarea,.tt-card input{background:#0c0e12;border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%}
+.modal-card textarea{min-height:110px;resize:vertical}
+.mrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.mrow>label{flex:1;min-width:130px}
+.chk{display:flex!important;grid-template-columns:none!important;align-items:center;gap:8px!important;flex-direction:row;font-weight:500!important;color:var(--fg)!important}
+.chk input{width:auto}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;background:#12151b}
+.qli{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0}
+.keyrow{display:flex;flex-wrap:wrap;gap:8px}.keyrow label{width:74px;gap:3px}
+#testLayer{position:absolute;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;overflow:auto;user-select:none;-webkit-user-select:none}
+.tt-head{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tt-title{font-weight:700;flex:1;min-width:140px}.tt-prog{color:var(--muted);font-size:.9rem}
+.tt-timer{font-variant-numeric:tabular-nums;font-size:1.6rem;font-weight:800;background:#12151b;border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+.tt-timer.low{color:#ff6b6b;border-color:#6b2a2a}
+.tt-barw{height:5px;background:#1b1e26}.tt-bar{height:100%;background:var(--accent);transition:width .25s linear}
+.tt-main{flex:1;display:flex;gap:14px;padding:14px;min-height:0}
+.tt-pdf{flex:1.2;min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid;background:#12151b;min-height:300px}
+.tt-pdf{max-height:calc(100vh - 220px)}.tt-pdf iframe{width:100%;height:100%;border:0;min-height:300px}
+.tt-q{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;max-width:760px;margin:0 auto;width:100%}
+.tt-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px}
+.tt-qtext{font-size:1.15rem;font-weight:600;white-space:pre-wrap}
+.tt-opt{text-align:left;padding:12px 14px;border:1px solid var(--line);background:var(--panel2);border-radius:11px;cursor:pointer;font-size:1rem}
+.tt-opt:hover{border-color:#3a4150}.tt-opt.on{border-color:var(--accent);background:#1e2a4a}
+.tt-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tt-pal{display:flex;gap:6px;flex-wrap:wrap}.tt-pal button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.tt-pal button.cur{border-color:var(--accent)}.tt-pal button.ans{background:#1e3a2e}
+.tt-done{text-align:center;padding:30px 10px;display:grid;gap:10px;justify-items:center}
+#testPanel{position:absolute;top:10px;right:10px;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px;min-width:220px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#emojiBox{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;gap:4px;flex-wrap:wrap;justify-content:center;z-index:90;max-width:92vw}
+#emojiBox button{font-size:1.5rem;background:none;border:0;cursor:pointer;border-radius:8px;padding:4px 7px}#emojiBox button:hover{background:#2a2f3a}
+#floatLayer{position:fixed;inset:0;pointer-events:none;z-index:150;overflow:hidden}
+.fe{position:absolute;bottom:90px;display:grid;justify-items:center;animation:fly 2.6s ease-out forwards}
+.fe b{font-size:2.6rem;line-height:1}.fe i{font-style:normal;font-size:.7rem;background:#000a;border-radius:8px;padding:1px 6px;margin-top:2px}
+@keyframes fly{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:1;transform:translateY(-30px) scale(1)}100%{transform:translateY(-62vh) scale(1.15);opacity:0}}
+.cb .round.emo{font-size:1.4rem}
+.m-bar{overflow-x:auto}
+@media(max-width:820px){.tt-main{flex-direction:column}#testPanel{left:10px;right:10px}}
+#notesPop{position:fixed;inset:0;z-index:300;background:var(--bg);overflow:auto;display:flex;justify-content:center;padding:24px 14px}
+#notesPop .in{width:min(680px,100%);display:grid;gap:14px;align-content:start;margin:auto}
+.ncard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px 16px;display:grid;gap:6px}
+.ncard h3{font-size:1.1rem}.ncard .tx{white-space:pre-wrap;font-size:1.02rem}
+.rgrid{display:grid;gap:8px}
+
+.eyew{position:relative}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.1rem;padding:4px 6px}
+.pwcell{display:flex;gap:6px;align-items:center}.pwcell code{font-family:ui-monospace,monospace;background:#0c0e12;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+</style>
+</head>
+<body>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= SIGN IN ================= -->
+<section class="auth" id="authView" hidden>
+  <div class="card">
+    <div class="logo"><i><svg viewBox="0 0 24 24"><path d="M4 6h10a2 2 0 0 1 2 2v2l4-3v10l-4-3v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></i><span class="pname">LiveClass Portal</span></div>
+    <div class="notice" id="syncNotice" hidden>
+      <div><b id="syncCount"></b> account(s) found in this invite link.</div>
+      <div style="display:flex;gap:8px"><button class="btn primary sm" id="syncGo" type="button">Import accounts</button><button class="btn ghost sm" id="syncNo" type="button">Ignore</button></div>
+    </div>
+    <form id="setupForm" hidden autocomplete="off">
+      <div><h2>Set up your portal</h2><p class="muted small" style="margin:6px 0 0">Create the first admin account. After this, only an admin can add accounts.</p></div>
+      <label>Full name<input id="sName" required maxlength="40"></label>
+      <label>Username<input id="sUser" required maxlength="20" autocapitalize="none" placeholder="letters, numbers, dot, underscore"></label>
+      <label>Password<input id="sPass" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Confirm password<input id="sPass2" type="password" required autocomplete="new-password"></label>
+      <div class="err" id="sErr" role="alert"></div>
+      <button class="btn primary" type="submit">Create admin account</button>
+    </form>
+    <form id="loginForm" hidden>
+      <div><h2>Sign in</h2><p class="muted small" style="margin:6px 0 0">Use the username and password your admin gave you.</p></div>
+      <label>Username<input id="lUser" required autocapitalize="none" autocomplete="username"></label>
+      <label>Password<input id="lPass" type="password" required autocomplete="current-password"></label>
+      <label style="display:flex;gap:8px;align-items:center;grid-template-columns:none;font-weight:500"><input id="lRem" type="checkbox" style="width:auto"> Keep me signed in on this device</label>
+      <div class="err" id="lErr" role="alert"></div>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+    <div class="small muted" id="authFoot" hidden>No account? Ask your admin to create one for you.</div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+</section>
+
+<!-- ================= APP ================= -->
+<section id="appView" hidden>
+  <header class="top"><div class="top-in">
+    <div class="logo"><i><svg viewBox="0 0 24 24"><path d="M4 6h10a2 2 0 0 1 2 2v2l4-3v10l-4-3v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></i><span class="pname">LiveClass Portal</span></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="me"><span class="avatar" id="meAv"></span><div style="line-height:1.2"><div id="meName" style="font-weight:600"></div><span class="badge" id="meRole"></span></div><button class="btn sm" id="logout" type="button">Sign out</button></div>
+  </div></header>
+  <main class="wrap" id="tabBody"></main>
+</section>
+
+<!-- ================= PRE-JOIN ================= -->
+<section class="pre" id="preView" hidden>
+  <div class="pre-in">
+    <div class="pv"><video id="pvVideo" autoplay playsinline muted></video><div class="off" id="pvOff" hidden><div class="big-av" id="pvAv"></div></div>
+      <div class="ctl"><button class="round" id="pvMic" type="button" aria-label="Microphone"></button><button class="round" id="pvCam" type="button" aria-label="Camera"></button></div></div>
+    <div class="stack" style="gap:14px">
+      <div><h2 id="pvTitle"></h2><p class="muted small" id="pvSub" style="margin:6px 0 0"></p></div>
+      <div class="muted small" id="pvWarn"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="pvJoin" type="button">Join now</button><button class="btn ghost" id="pvBack" type="button">Back</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= MEETING ================= -->
+<section id="meetView" hidden>
+  <div class="m-top">
+    <div class="t" id="mTitle"></div><span class="pill live" id="mLive">LIVE</span><span class="pill" id="mTimer">00:00</span><span class="pill" id="mCount">1</span>
+    <span style="flex:1"></span><span class="pill" id="mCode"></span>
+  </div>
+  <div class="m-body">
+    <div class="stage" id="stage"></div>
+    <aside class="m-side" id="side" hidden>
+      <div class="side-tabs"><button id="stChat" class="on" type="button">Chat</button><button id="stPpl" type="button">People</button><button class="side-close" id="sideX" type="button" aria-label="Close panel">✕</button></div>
+      <div class="pane" id="paneChat">
+        <div class="msgs" id="msgs"></div>
+        <div class="compose">
+          <button class="round" id="attach" type="button" aria-label="Send a file or PDF" title="Send a file or PDF"></button>
+          <textarea id="chatIn" rows="1" placeholder="Message everyone" maxlength="2000"></textarea>
+          <button class="round on" id="sendBtn" type="button" aria-label="Send"></button>
+          <input type="file" id="fileIn" multiple hidden>
+        </div>
+      </div>
+      <div class="pane" id="panePpl" hidden>
+        <div class="ppl" id="pplList"></div>
+        <div style="padding:10px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap" id="hostTools" hidden>
+          <button class="btn sm" id="muteAll" type="button">Mute everyone</button><button class="btn sm" id="csvBtn" type="button">Download attendance</button>
+        </div>
+      </div>
+    </aside>
+    <div id="testLayer" hidden></div>
+    <div id="testPanel" hidden></div>
+  </div>
+  <div id="emojiBox" hidden></div>
+  <div id="floatLayer" aria-hidden="true"></div>
+  <div class="m-bar" id="bar"></div>
+</section>
+
+<div class="modal" id="endNotice" hidden role="alertdialog" aria-labelledby="enTitle"><div class="modal-card" style="max-width:440px;text-align:center">
+  <div style="font-size:2.4rem">🔒</div><h2 id="enTitle">Class ended</h2>
+  <p class="muted" id="enText"></p>
+  <button class="btn primary" id="enOk" type="button">OK</button></div></div>
+
+<script>
+(function(){'use strict';
+/* =====================================================================
+   SETTINGS: edit these
+   ===================================================================== */
+const SETTINGS={
+  portalName:"LiveClass Portal",
+  maxFileMB:25,
+  // ---- CLOUD ACCOUNTS (so accounts work on every PC and phone) ----
+  // 1) Make a free Firebase project, add a Realtime Database, paste its URL here.
+  // 2) Change cloudSecret to a long random text (this is the private address of your portal's data).
+  cloudDb:"",                     // e.g. "https://my-school-default-rtdb.firebaseio.com"
+  cloudSecret:"change-this-to-a-long-random-text",
+  // Free public PeerJS broker is used by default. To use your own, fill host/port/path/secure.
+  peerServer:null,                // e.g. {host:"peer.example.com",port:443,path:"/",secure:true}
+  iceServers:[
+    {urls:"stun:stun.l.google.com:19302"},
+    {urls:"stun:global.stun.twilio.com:3478"}
+    // Add a TURN server here for school networks that block direct connections:
+    // {urls:"turn:turn.example.com:3478",username:"user",credential:"pass"}
+  ]
+};
+
+/* =====================================================================
+   SMALL HELPERS
+   ===================================================================== */
+const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){const v=attrs[k];if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}kids.flat().forEach(c=>{if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(c))});return e}
+const rid=(n=8)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a,x=>'abcdefghijkmnpqrstuvwxyz23456789'[x%32]).join('')};
+const initials=n=>(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const fmtSize=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':(b/1048576).toFixed(1)+' MB';
+const fmtTime=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function toast(msg,ms=3200){const d=h('div',{text:msg});$('#toast').append(d);setTimeout(()=>d.remove(),ms)}
+const DB={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){toast('Storage is full or blocked in this browser.');return false}}
+};
+const ICON={
+  mic:'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z',
+  micoff:'M19 11h-2a5 5 0 0 1-.6 2.4l1.5 1.5A7 7 0 0 0 19 11zM15 11V6a3 3 0 0 0-5.7-1.3L15 10.4zM4.3 3 3 4.3l6 6V12a3 3 0 0 0 4.3 2.7l1.5 1.5a5 5 0 0 1-2.8.8 5 5 0 0 1-5-5H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 2.6-.9l4.1 4.1 1.3-1.3z',
+  cam:'M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11z',
+  camoff:'M21 6.5l-4 3.2V7a2 2 0 0 0-2-2H8.8L21 17.2zM3.3 2 2 3.3 4.7 6A2 2 0 0 0 4 7v10a2 2 0 0 0 2 2h9a2 2 0 0 0 1.2-.4l3.5 3.4 1.3-1.3z',
+  screen:'M20 3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6v2H8v2h8v-2h-2v-2h6a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 13H4V5h16zM11 14h2V9.8l1.6 1.6 1.4-1.4L12 6 8 10l1.4 1.4L11 9.8z',
+  hand:'M21 7a2 2 0 0 0-2-2 2 2 0 0 0-.5.07V4a2 2 0 0 0-3.4-1.4A2 2 0 0 0 12 2a2 2 0 0 0-2 2v.1A2 2 0 0 0 7 6v6.4L5.4 11a1.7 1.7 0 0 0-2.4 2.4l5.2 6.4A5 5 0 0 0 12 22h3a6 6 0 0 0 6-6z',
+  chat:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',
+  people:'M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zM8 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z',
+  leave:'M12 9c-1.6 0-3.2.3-4.6.7v2.9a1 1 0 0 1-.6.9l-2.5 1.2a1 1 0 0 1-1.2-.2l-1.6-1.6a1 1 0 0 1-.1-1.3C3.5 8.6 7.5 7 12 7s8.5 1.6 11.6 4.6a1 1 0 0 1-.1 1.3l-1.6 1.6a1 1 0 0 1-1.2.2l-2.5-1.2a1 1 0 0 1-.6-.9V9.7C15.2 9.3 13.6 9 12 9z',
+  clip:'M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6z',
+  send:'M2 21l21-9L2 3v7l15 2-15 2z',
+  test:'M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z',
+  end:'M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z'
+};
+const svg=(k,cls)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');if(cls)s.setAttribute('class',cls);const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',ICON[k]);s.append(p);return s};
+
+/* ---- SHA-256 (sync, no dependencies) ---- */
+const K=[],H0=[];(function(){let n=2,c=0;while(c<64){let p=true;for(let i=2;i*i<=n;i++)if(n%i===0){p=false;break}if(p){K.push(Math.floor((Math.cbrt(n)%1)*4294967296)>>>0);if(c<8)H0.push(Math.floor((Math.sqrt(n)%1)*4294967296)>>>0);c++}n++}})();
+function sha256(str){
+  const m=new TextEncoder().encode(str),l=m.length,nb=(l+9+63)>>6,buf=new Uint8Array(nb*64);buf.set(m);buf[l]=0x80;
+  const dv=new DataView(buf.buffer);dv.setUint32(buf.length-4,(l*8)>>>0);dv.setUint32(buf.length-8,Math.floor(l*8/4294967296));
+  let hs=H0.slice();const w=new Uint32Array(64);
+  for(let o=0;o<buf.length;o+=64){
+    for(let i=0;i<16;i++)w[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){const a=w[i-15],b=w[i-2];const s0=((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3),s1=((b>>>17)|(b<<15))^((b>>>19)|(b<<13))^(b>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0}
+    let [a,b,c,d,e,f,g,hh]=hs;
+    for(let i=0;i<64;i++){const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7)),ch=(e&f)^(~e&g),t1=(hh+S1+ch+K[i]+w[i])>>>0,S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10)),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)>>>0;hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
+    hs=[hs[0]+a,hs[1]+b,hs[2]+c,hs[3]+d,hs[4]+e,hs[5]+f,hs[6]+g,hs[7]+hh].map(x=>x>>>0);
+  }
+  return hs.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+window.__sha256=sha256;
+function hashPw(pw,salt){let x=salt+':'+pw;for(let i=0;i<1500;i++)x=sha256(x+salt);return x}
+
+/* =====================================================================
+   STORAGE: accounts, classes, session
+   ===================================================================== */
+const Users={all:()=>DB.get('lc_users',[]),save:u=>{DB.set('lc_users',u);cloudDirty()}};
+const Classes={all:()=>DB.get('lc_classes',[]),save:c=>{DB.set('lc_classes',c);cloudDirty()}};
+function portalKey(){if(cloudOn())return sha256('lc-portal:'+SETTINGS.cloudSecret).slice(0,8);let k=DB.get('lc_portal',null);if(!k){k=rid(8);DB.set('lc_portal',k)}return k}
+let me=null; // signed-in user
+
+function getSession(){const s=DB.get('lc_session',null)||JSON.parse(sessionStorage.getItem('lc_session')||'null');if(!s||s.exp<Date.now())return null;return Users.all().find(u=>u.id===s.uid)||null}
+function setSession(u,remember){const s={uid:u.id,exp:Date.now()+(remember?7*864e5:12*36e5)};if(remember){DB.set('lc_session',s)}else{sessionStorage.setItem('lc_session',JSON.stringify(s));localStorage.removeItem('lc_session')}}
+function clearSession(){localStorage.removeItem('lc_session');sessionStorage.removeItem('lc_session')}
+
+
+/* =====================================================================
+   CLOUD ACCOUNTS (optional): Firebase Realtime Database over REST
+   ===================================================================== */
+const cloudOn=()=>/^https:\/\/\S+$/.test(SETTINGS.cloudDb||'')&&(SETTINGS.cloudSecret||'').length>=12&&SETTINGS.cloudSecret!=='change-this-to-a-long-random-text';
+const cloudUrl=()=>SETTINGS.cloudDb.replace(/\/+$/,'')+'/portals/'+encodeURIComponent(SETTINGS.cloudSecret)+'.json';
+let cloudTimer=null,cloudState={ok:null,at:0,err:''};
+function cloudDirty(){if(!cloudOn()||cloudState.pulling)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudPush,800)}
+async function cloudPush(){
+  if(!cloudOn())return false;
+  if(!DB.get('lc_cloudok',false)){cloudState={ok:false,at:Date.now(),err:'this device has not loaded the online data yet'};return false}
+  try{
+    const body={users:Users.all(),classes:Classes.all(),notes:getNotes(),rev:Date.now()};
+    const r=await fetch(cloudUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    DB.set('lc_rev',body.rev);cloudState={ok:true,at:Date.now(),err:''};return true;
+  }catch(e){cloudState={ok:false,at:Date.now(),err:String(e.message||e)};return false}
+}
+async function cloudPull(){
+  if(!cloudOn())return false;
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),7000);
+  try{
+    cloudState.pulling=true;
+    const r=await fetch(cloudUrl(),{signal:ctl.signal,cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(d&&Array.isArray(d.users)&&d.users.length){
+      if((d.rev||0)>=DB.get('lc_rev',0)||!Users.all().length){
+        DB.set('lc_users',d.users);DB.set('lc_classes',Array.isArray(d.classes)?d.classes:[]);
+        mergeNotes(d.notes);DB.set('lc_rev',d.rev||Date.now());
+        if(me){const f=Users.all().find(u=>u.id===me.id);if(f)me=f}
+      }
+    }else{
+      // empty cloud: this device becomes the first one
+      if(!Users.all().length)seedAdmin();
+      cloudState.pulling=false;DB.set('lc_cloudok',true);await cloudPush();
+    }
+    DB.set('lc_cloudok',true);cloudState={ok:true,at:Date.now(),err:''};return true;
+  }catch(e){cloudState={ok:false,at:Date.now(),err:e.name==='AbortError'?'timeout':String(e.message||e)};return false}
+  finally{clearTimeout(to);cloudState.pulling=false}
+}
+
+/* =====================================================================
+   SYNC (invite link / file)
+   ===================================================================== */
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
+function buildPayload(includeAdmins){
+  return {v:1,portal:portalKey(),name:SETTINGS.portalName,users:Users.all().filter(u=>includeAdmins||u.role!=='admin'),classes:Classes.all(),notes:getNotes(),rev:Date.now()};
+}
+function validPayload(p){return p&&p.v===1&&typeof p.portal==='string'&&Array.isArray(p.users)&&Array.isArray(p.classes)&&p.users.every(u=>u&&u.id&&u.username&&u.hash&&u.salt&&['admin','teacher','student'].includes(u.role))}
+function applyPayload(p){
+  if(!validPayload(p))throw new Error('This invite is not valid.');
+  if(Users.all().every(u=>u.def))Users.save([]); // fresh device: drop the untouched default admin
+  mergeNotes(p.notes);
+  const localAdmins=Users.all().filter(u=>u.role==='admin');
+  const incoming=p.users.filter(u=>u.role!=='admin'||!localAdmins.length);
+  const map=new Map();localAdmins.forEach(u=>map.set(u.id,u));incoming.forEach(u=>map.set(u.id,u));
+  if(!localAdmins.length)p.users.forEach(u=>map.set(u.id,u));
+  Users.save([...map.values()]);Classes.save(p.classes);DB.set('lc_portal',p.portal);
+  return map.size;
+}
+
+/* =====================================================================
+   VIEWS
+   ===================================================================== */
+const views=['authView','appView','preView','meetView'];
+function show(id){views.forEach(v=>$('#'+v).hidden=v!==id)}
+{const lp=$('#lPass');lp.parentNode.insertBefore(eyeWrap(lp),null)}
+function boot(){
+  $$('.pname').forEach(e=>e.textContent=SETTINGS.portalName);document.title=SETTINGS.portalName;
+  const m=/#sync=([\w-]+)/.exec(location.hash);
+  if(m){try{const p=dec(m[1]);if(validPayload(p)){pendingSync=p}}catch(e){}history.replaceState(null,'',location.pathname+location.search)}
+  if(cloudOn()){toast('Loading accounts…',7000);cloudPull().then(ok=>{if(!ok&&!Users.all().length)toast('Could not reach the cloud database. Check the internet and reload.',8000);go()});return}
+  go();
+}
+function go(){me=getSession();if(me)return enterApp();showAuth()}
+let pendingSync=null;
+function showAuth(){
+  show('authView');
+  if(!Users.all().length&&!pendingSync)seedAdmin();
+  $('#setupForm').hidden=true;$('#loginForm').hidden=false;$('#authFoot').hidden=false;
+
+  $('#syncNotice').hidden=!pendingSync;
+  if(pendingSync){$('#syncCount').textContent=pendingSync.users.length}
+}
+
+/* ---- auth forms ---- */
+const validUser=u=>/^[a-z0-9._]{3,20}$/.test(u);
+$('#setupForm').addEventListener('submit',e=>{
+  e.preventDefault();const name=$('#sName').value.trim(),user=$('#sUser').value.trim().toLowerCase(),p1=$('#sPass').value,p2=$('#sPass2').value,er=$('#sErr');
+  if(Users.all().length){er.textContent='Setup is already done.';return}
+  if(!validUser(user)){er.textContent='Username: 3 to 20 characters, lowercase letters, numbers, dot or underscore.';return}
+  if(p1.length<6){er.textContent='Password must be at least 6 characters.';return}
+  if(p1!==p2){er.textContent='Passwords do not match.';return}
+  const salt=rid(10);const u={id:rid(8),name,username:user,role:'admin',salt,hash:hashPw(p1,salt),created:Date.now()};
+  Users.save([u]);portalKey();me=u;setSession(u,true);enterApp();toast('Admin account created.');
+});
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(cloudOn())await cloudPull();const user=$('#lUser').value.trim().toLowerCase(),pw=$('#lPass').value,er=$('#lErr');
+  const lock=DB.get('lc_lock',{n:0,until:0});
+  if(lock.until>Date.now()){er.textContent='Too many attempts. Try again in '+Math.ceil((lock.until-Date.now())/1000)+' seconds.';return}
+  const u=Users.all().find(x=>x.username===user);
+  if(!u||hashPw(pw,u.salt)!==u.hash){lock.n++;if(lock.n>=5){lock.until=Date.now()+30000;lock.n=0}DB.set('lc_lock',lock);er.textContent='Wrong username or password.';return}
+  DB.set('lc_lock',{n:0,until:0});er.textContent='';me=u;setSession(u,$('#lRem').checked);$('#lPass').value='';enterApp();showNotesPop();
+});
+$('#syncGo').addEventListener('click',()=>{try{const n=applyPayload(pendingSync);toast(n+' account(s) saved on this device.');pendingSync=null;showAuth()}catch(e){toast(e.message)}});
+$('#syncNo').addEventListener('click',()=>{pendingSync=null;showAuth()});
+$('#importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=applyPayload(JSON.parse(await f.text()));toast(n+' account(s) saved on this device.');showAuth()}catch(er){toast('Could not read that file.')}});
+$('#logout').addEventListener('click',()=>{clearSession();me=null;showAuth()});
+
+/* ---- app shell ---- */
+let tab='classes';
+function tabsFor(){const t=[['classes','Classes']];if(me.role==='admin')t.push(['users','Users'],['manage','Manage classes']);if(can('notes'))t.push(['notes','Notes']);if(me.role==='admin')t.push(['sync','Invite & sync'],['attendance','Attendance']);t.push(['account','My account']);return t}
+function enterApp(){
+  show('appView');$('#meAv').textContent=initials(me.name);$('#meName').textContent=me.name;
+  const r=$('#meRole');r.textContent=me.role;r.className='badge '+me.role;
+  if(!tabsFor().some(t=>t[0]===tab))tab='classes';
+  renderTabs();renderTab();
+}
+function renderTabs(){const box=$('#tabs');box.replaceChildren(...tabsFor().map(([k,l])=>h('button',{class:k===tab?'on':'',type:'button',text:l,onclick:async()=>{tab=k;renderTabs();if(cloudOn()&&k!=='users'&&k!=='manage'&&k!=='account'&&k!=='notes')await cloudPull();renderTab()}})))}
+function renderTab(){const b=$('#tabBody');b.replaceChildren();if(me.role==='admin'&&me.def&&tab!=='account')b.append(h('div',{class:'notice',style:'margin-bottom:14px'},'You are using the default admin password (admin123). Open ',h('b',{text:'My account'}),' and change it.'));({classes:tabClasses,users:tabUsers,manage:tabManage,sync:tabSync,attendance:tabAttendance,notes:tabNotes,account:tabAccount})[tab](b)}
+const canHost=c=>me&&(me.role==='admin'||(me.role==='teacher'&&c.teacherId===me.id&&can('host')));
+const userById=id=>Users.all().find(u=>u.id===id);
+
+/* ---- Classes (everyone) ---- */
+function tabClasses(b){
+  const list=Classes.all();
+  const join=h('form',{class:'row',onsubmit:e=>{e.preventDefault();const code=$('#jc').value.trim().toUpperCase();const c=Classes.all().find(x=>x.code===code);if(!c){toast('No class with that code.');return}openPrejoin(c)}},
+    h('label',{},'Join with a class code',h('input',{id:'jc',placeholder:'ABC123',maxlength:'12',style:'text-transform:uppercase'})),h('button',{class:'btn primary',type:'submit',text:'Join'}));
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'Your classes'})),h('div',{class:'card',style:'margin-bottom:18px'},join));
+  if(!list.length){b.append(h('div',{class:'empty',text:me.role==='admin'?'No classes yet. Open "Manage classes" to create the first one.':'No classes yet. Ask your admin to create one and send you an invite link.'}));return}
+  b.append(h('div',{class:'grid'},list.map(c=>{const t=userById(c.teacherId);return h('div',{class:'card cls'},
+    h('h3',{text:c.name}),h('div',{class:'meta'},h('span',{class:'code',text:c.code}),t?h('span',{class:'muted small',text:'Teacher: '+t.name}):null),
+    c.note?h('div',{class:'muted small',text:c.note}):null,
+    classBtns(c))})));
+}
+
+
+/* ---- password vault (kept only on this admin device, never in invite links) ---- */
+const Vault={all:()=>DB.get('lc_pwvault',{}),set:(id,pw)=>{const v=Vault.all();v[id]=pw;DB.set('lc_pwvault',v)},del:id=>{const v=Vault.all();delete v[id];DB.set('lc_pwvault',v)}};
+function eyeWrap(inp){
+  const b=h('button',{type:'button',class:'eye','aria-label':'Show or hide password',text:'👁',onclick:()=>{const on=inp.type==='password';inp.type=on?'text':'password';b.textContent=on?'🙈':'👁'}});
+  inp.style.paddingRight='42px';return h('div',{class:'eyew'},inp,b);
+}
+
+/* ---- user rights ---- */
+const RIGHTS=[['host','Start and lead classes (teachers)'],['test','Conduct tests'],['chat','Send chat messages'],['files','Upload files and PDFs in chat'],['mic','Use the microphone'],['cam','Use the camera'],['present','Share the screen'],['notes','Post notes to everyone']];
+function defRights(role){
+  const all={host:true,test:true,chat:true,files:true,mic:true,cam:true,present:true,notes:true};
+  if(role==='student')Object.assign(all,{host:false,test:false,present:false,notes:false});
+  return all;
+}
+const rightsOf=u=>u.role==='admin'?defRights('admin'):Object.assign(defRights(u.role),u.rights||{});
+const can=k=>!!me&&rightsOf(me)[k];
+function openRights(u){
+  closeModal('#rtModal');
+  const cur=rightsOf(u),boxes={};
+  const m=h('div',{class:'modal',id:'rtModal'},h('div',{class:'modal-card',style:'max-width:460px'},
+    h('h2',{text:'Rights for '+u.name}),
+    h('div',{class:'muted small',text:u.username+' · '+u.role}),
+    h('div',{class:'rgrid'},RIGHTS.map(([k,l])=>{const c=h('input',{type:'checkbox',checked:cur[k],disabled:u.role==='admin'});boxes[k]=c;return h('label',{class:'chk'},c,l)})),
+    u.role==='admin'?h('div',{class:'muted small',text:'Admin accounts always have every right.'}):null,h('div',{class:'muted small',text:'Rights are saved in the account. Send the invite link again so the person gets the new rights on their device.'}),
+    h('div',{class:'mrow'},
+      u.role==='admin'?null:h('button',{class:'btn primary',type:'button',text:'Save rights',onclick:()=>{const all=Users.all(),x=all.find(a=>a.id===u.id);if(!x)return;x.rights={};RIGHTS.forEach(([k])=>x.rights[k]=boxes[k].checked);Users.save(all);closeModal('#rtModal');toast('Rights saved for '+u.name+'.');renderTab()}}),
+      u.role==='admin'?null:h('button',{class:'btn ghost',type:'button',text:'Reset to role default',onclick:()=>{const all=Users.all(),x=all.find(a=>a.id===u.id);if(x)delete x.rights;Users.save(all);closeModal('#rtModal');renderTab()}}),
+      h('button',{class:'btn ghost',type:'button',text:u.role==='admin'?'Close':'Cancel',onclick:()=>closeModal('#rtModal')}))));
+  document.body.append(m);
+}
+
+/* ---- notes (auto-removed after 24 hours) ---- */
+const NOTE_TTL=864e5;
+function getNotes(){const all=DB.get('lc_notes',[]);const live=all.filter(n=>n&&n.exp>Date.now());if(live.length!==all.length)DB.set('lc_notes',live);return live}
+const notesFor=u=>getNotes().filter(n=>u.role==='admin'||n.aud==='all'||n.aud===u.role);
+function mergeNotes(arr){
+  if(!Array.isArray(arr))return;const cur=getNotes(),ids=new Set(cur.map(n=>n.id));
+  arr.forEach(n=>{if(n&&n.id&&n.text&&n.exp>Date.now()&&!ids.has(String(n.id)))cur.push({id:String(n.id),title:String(n.title||'').slice(0,80),text:String(n.text).slice(0,600),aud:['all','student','teacher'].includes(n.aud)?n.aud:'all',by:String(n.by||'').slice(0,40),ts:+n.ts||Date.now(),exp:Math.min(+n.exp,Date.now()+NOTE_TTL)})});
+  DB.set('lc_notes',cur);
+}
+function leftTxt(exp){const m=Math.max(0,Math.ceil((exp-Date.now())/60000));return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min'}
+function noteCard(n,extra){return h('div',{class:'ncard'},n.title?h('h3',{text:n.title}):null,h('div',{class:'tx',text:n.text}),
+  h('div',{class:'muted small',text:'From '+(n.by||'admin')+' · '+new Date(n.ts).toLocaleString()+' · removes automatically in '+leftTxt(n.exp)}),extra||null)}
+function showNotesPop(){
+  const list=notesFor(me);if(!list.length)return;
+  closeModal('#notesPop');
+  const pop=h('div',{id:'notesPop',role:'dialog','aria-label':'Notes'});
+  const draw=()=>{const l=notesFor(me);if(!l.length){pop.remove();return}
+    pop.replaceChildren(h('div',{class:'in'},h('div',{style:'text-align:center'},h('div',{style:'font-size:2.2rem',text:'📌'}),h('h2',{text:'Notes for you'}),h('div',{class:'muted small',text:l.length+' active note'+(l.length>1?'s':'')+'. Each note disappears 24 hours after it was posted.'})),
+      ...l.map(n=>noteCard(n)),h('button',{class:'btn primary',type:'button',text:'Continue',style:'justify-self:center;min-width:180px',onclick:()=>pop.remove()})))};
+  draw();document.body.append(pop);
+  const iv=setInterval(()=>{if(!pop.isConnected){clearInterval(iv);return}draw()},30000);
+}
+function tabNotes(b){
+  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();
+      const text=$('#ntText').value.trim();if(!text){toast('Write the note first.');return}
+      const all=getNotes();all.push({id:rid(8),title:$('#ntTitle').value.trim().slice(0,80),text:text.slice(0,600),aud:$('#ntAud').value,by:me.name,ts:Date.now(),exp:Date.now()+NOTE_TTL});
+      DB.set('lc_notes',all);cloudDirty();toast('Note posted. It will show when people sign in and disappears after 24 hours.',5000);renderTab()}},
+    h('label',{},'Title (optional)',h('input',{id:'ntTitle',maxlength:'80'})),
+    h('label',{},'Note',h('textarea',{id:'ntText',maxlength:'600',rows:'4',required:true,placeholder:'Example: Tomorrow the test is at 9 AM. Bring your pen.'})),
+    h('div',{class:'mrow'},h('label',{style:'max-width:220px'},'Show to',h('select',{id:'ntAud'},h('option',{value:'all',text:'Everyone'}),h('option',{value:'student',text:'Students only'}),h('option',{value:'teacher',text:'Teachers only'}))),
+      h('button',{class:'btn primary',type:'submit',text:'Post note'})));
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'Notes'}),h('span',{class:'muted small',text:'Shown full screen when a person signs in. Removed automatically after 24 hours.'})),
+    h('div',{class:'card',style:'margin-bottom:18px'},f));
+  const list=getNotes().slice().reverse();
+  b.append(h('h3',{text:'Active notes',style:'margin-bottom:10px'}),list.length?h('div',{class:'stack'},list.map(n=>noteCard(n,h('div',{},h('span',{class:'pill',text:'Shown to: '+({all:'everyone',student:'students',teacher:'teachers'}[n.aud])}),' ',h('button',{class:'btn sm danger',type:'button',text:'Delete now',onclick:()=>{DB.set('lc_notes',getNotes().filter(x=>x.id!==n.id));cloudDirty();renderTab()}}))))):h('div',{class:'empty',text:'No active notes.'}));
+}
+setInterval(()=>{if(me&&cloudOn()&&!M.joined)cloudPull()},90000);
+setInterval(()=>{if(me){getNotes();if(tab==='notes'&&!document.querySelector('#appView').hidden)renderTab()}},60000);
+
+/* ---- default admin + my account ---- */
+function seedAdmin(){
+  if(Users.all().length)return;
+  const salt=rid(10);const id=rid(8);Users.save([{id,name:'Administrator',username:'admin',role:'admin',salt,hash:hashPw('admin123',salt),created:Date.now(),def:true}]);Vault.set(id,'admin123');portalKey();
+}
+function tabAccount(b){
+  const u=userById(me.id);
+  const err=h('div',{class:'err',role:'alert'});
+  const f=h('form',{class:'stack',autocomplete:'off',onsubmit:ev=>{ev.preventDefault();
+    const cur=$('#acCur').value,n1=$('#acNew').value,n2=$('#acNew2').value;
+    const all=Users.all(),x=all.find(a=>a.id===u.id);
+    if(hashPw(cur,x.salt)!==x.hash){err.textContent='Current password is wrong.';return}
+    if(me.role==='admin'){
+      const nm=$('#acName').value.trim(),un=$('#acUser').value.trim().toLowerCase();
+      if(!nm){err.textContent='Name cannot be empty.';return}
+      if(!validUser(un)){err.textContent='Username: 3 to 20 characters, lowercase letters, numbers, dot or underscore.';return}
+      if(all.some(a=>a.id!==x.id&&a.username===un)){err.textContent='That username is taken.';return}
+      x.name=nm;x.username=un;
+    }
+    if(n1||n2){if(n1.length<6){err.textContent='New password must be at least 6 characters.';return}if(n1!==n2){err.textContent='New passwords do not match.';return}x.salt=rid(10);x.hash=hashPw(n1,x.salt);delete x.def;Vault.set(x.id,n1)}
+    Users.save(all);me=userById(x.id);enterApp();toast('Account updated.')}},
+    me.role==='admin'?h('div',{class:'mrow'},h('label',{},'Full name',h('input',{id:'acName',value:u.name,maxlength:'40'})),h('label',{},'Username',h('input',{id:'acUser',value:u.username,maxlength:'20',autocapitalize:'none'}))):null,
+    h('label',{},'Current password',eyeWrap(h('input',{id:'acCur',type:'password',required:true,autocomplete:'current-password'}))),
+    h('div',{class:'mrow'},h('label',{},'New password (leave empty to keep)',eyeWrap(h('input',{id:'acNew',type:'password',autocomplete:'new-password'}))),h('label',{},'Repeat new password',eyeWrap(h('input',{id:'acNew2',type:'password',autocomplete:'new-password'})))),
+    err,h('div',{},h('button',{class:'btn primary',type:'submit',text:'Save changes'})));
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'My account'})),h('div',{class:'card'},f));
+  const rt=rightsOf(u);
+  b.append(h('div',{class:'card',style:'margin-top:18px'},h('h3',{text:'Your rights',style:'margin-bottom:8px'}),h('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},RIGHTS.map(([k,l])=>h('span',{class:'pill',style:rt[k]?'color:#7be0b0;border-color:#1f5a40':'text-decoration:line-through',text:l})))));
+}
+
+/* ---- Users (admin) ---- */
+function tabUsers(b){
+  const f=h('form',{class:'row',autocomplete:'off',onsubmit:e=>{e.preventDefault();addUser()}},
+    h('label',{},'Full name',h('input',{id:'uName',required:true,maxlength:'40'})),
+    h('label',{},'Username',h('input',{id:'uUser',required:true,maxlength:'20',autocapitalize:'none'})),
+    h('label',{},'Password',h('input',{id:'uPass',required:true,minlength:'6',type:'text',autocomplete:'off'})),
+    h('label',{style:'max-width:150px'},'Role',h('select',{id:'uRole'},h('option',{value:'student',text:'Student'}),h('option',{value:'teacher',text:'Teacher'}),h('option',{value:'admin',text:'Admin'}))),
+    h('button',{class:'btn',type:'button',text:'Generate',onclick:()=>$('#uPass').value=rid(8)}),
+    h('button',{class:'btn primary',type:'submit',text:'Add account'}));
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'Accounts'}),h('span',{class:'muted small',text:'Only you can create accounts. There is no public sign-up.'})),h('div',{class:'card',style:'margin-bottom:18px'},f,h('div',{class:'err',id:'uErr',role:'alert'})));
+  const rows=Users.all().map(u=>h('tr',{},h('td',{},h('b',{text:u.name})),h('td',{text:u.username}),h('td',{},pwCell(u)),h('td',{},h('span',{class:'badge '+u.role,text:u.role})),
+    h('td',{class:'small muted',text:new Date(u.created).toLocaleDateString()}),
+    h('td',{},u.id===me.id?h('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'},h('span',{class:'muted small',text:'You'}),h('button',{class:'btn sm',type:'button',text:'Rights',onclick:()=>openRights(u)})):h('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},
+      h('button',{class:'btn sm',type:'button',text:'Rights',onclick:()=>openRights(u)}),
+      h('button',{class:'btn sm',type:'button',text:'Reset password',onclick:ev=>resetPw(u,ev.target)}),
+      h('button',{class:'btn sm danger',type:'button',text:'Delete',onclick:ev=>delUser(u,ev.target)})))));
+  b.append(h('div',{class:'card scroll-x'},h('table',{class:'table'},h('thead',{},h('tr',{},['Name','Username','Password','Role','Added','Actions'].map(x=>h('th',{text:x})))),h('tbody',{},rows))));
+}
+function pwCell(u){
+  const pw=Vault.all()[u.id];if(!pw)return h('span',{class:'muted small',text:'Not saved'});
+  const code=h('code',{text:'••••••••'});
+  const b=h('button',{type:'button',class:'btn sm ghost','aria-label':'Show or hide password',text:'👁',onclick:()=>{const on=code.textContent==='••••••••';code.textContent=on?pw:'••••••••';b.textContent=on?'🙈':'👁'}});
+  return h('div',{class:'pwcell'},code,b);
+}
+function addUser(){
+  const name=$('#uName').value.trim(),user=$('#uUser').value.trim().toLowerCase(),pw=$('#uPass').value,role=$('#uRole').value,er=$('#uErr');
+  if(!validUser(user)){er.textContent='Username: 3 to 20 characters, lowercase letters, numbers, dot or underscore.';return}
+  if(Users.all().some(u=>u.username===user)){er.textContent='That username is taken.';return}
+  if(pw.length<6){er.textContent='Password must be at least 6 characters.';return}
+  const salt=rid(10),all=Users.all(),nid=rid(8);all.push({id:nid,name,username:user,role,salt,hash:hashPw(pw,salt),created:Date.now()});Users.save(all);Vault.set(nid,pw);
+  toast('Added '+name+'. Give them: '+user+' / '+pw,8000);renderTab();
+}
+function resetPw(u,btn){
+  const cell=btn.parentNode;cell.replaceChildren(h('input',{id:'rp'+u.id,placeholder:'New password',style:'width:150px;padding:6px 8px',value:rid(8)}),
+    h('button',{class:'btn sm primary',type:'button',text:'Save',onclick:()=>{const v=$('#rp'+u.id).value;if(v.length<6){toast('At least 6 characters.');return}const all=Users.all(),x=all.find(a=>a.id===u.id);x.salt=rid(10);x.hash=hashPw(v,x.salt);Users.save(all);Vault.set(x.id,v);toast('New password for '+u.username+': '+v,8000);renderTab()}}),
+    h('button',{class:'btn sm ghost',type:'button',text:'Cancel',onclick:renderTab}));
+}
+function delUser(u,btn){
+  if(u.role==='admin'&&Users.all().filter(x=>x.role==='admin').length<2){toast('You cannot delete the last admin.');return}
+  const cell=btn.parentNode;cell.replaceChildren(h('span',{class:'small',text:'Delete '+u.username+'? '}),
+    h('button',{class:'btn sm danger',type:'button',text:'Yes, delete',onclick:()=>{Vault.del(u.id);Users.save(Users.all().filter(a=>a.id!==u.id));Classes.save(Classes.all().map(c=>c.teacherId===u.id?{...c,teacherId:''}:c));renderTab()}}),
+    h('button',{class:'btn sm ghost',type:'button',text:'Cancel',onclick:renderTab}));
+}
+
+/* ---- Manage classes (admin) ---- */
+function tabManage(b){
+  const teachers=Users.all().filter(u=>u.role==='teacher'||u.role==='admin');
+  const f=h('form',{class:'row',onsubmit:e=>{e.preventDefault();addClass()}},
+    h('label',{},'Class name',h('input',{id:'cName',required:true,maxlength:'50'})),
+    h('label',{},'Teacher',h('select',{id:'cTeacher'},teachers.map(t=>h('option',{value:t.id,text:t.name+' ('+t.role+')'})))),
+    h('label',{style:'max-width:140px'},'Code',h('input',{id:'cCode',maxlength:'12',value:rid(6).toUpperCase(),style:'text-transform:uppercase'})),
+    h('label',{},'Note (optional)',h('input',{id:'cNote',maxlength:'80'})),
+    h('button',{class:'btn primary',type:'submit',text:'Create class'}));
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'Manage classes'})),h('div',{class:'card',style:'margin-bottom:18px'},f,h('div',{class:'err',id:'cErr',role:'alert'})));
+  const list=Classes.all();
+  const delBtn=c=>h('button',{class:'btn sm danger',type:'button',text:'Delete',onclick:ev=>{
+    const cell=ev.target.parentNode;
+    cell.replaceChildren(
+      h('button',{class:'btn sm danger',type:'button',text:'Confirm delete',onclick:()=>{Classes.save(Classes.all().filter(x=>x.id!==c.id));renderTab()}}),
+      h('button',{class:'btn sm ghost',type:'button',text:'Cancel',onclick:renderTab}))}});
+  const rowOf=c=>h('tr',{},
+    h('td',{},h('b',{text:c.name}),c.note?h('div',{class:'muted small',text:c.note}):null),
+    h('td',{},h('span',{class:'code',text:c.code})),
+    h('td',{text:(userById(c.teacherId)||{}).name||'Not assigned'}),
+    h('td',{},h('div',{style:'display:flex;gap:6px'},h('button',{class:'btn sm',type:'button',text:'Start',onclick:()=>openPrejoin(c)}),delBtn(c))));
+  const head=h('thead',{},h('tr',{},['Class','Code','Teacher',''].map(x=>h('th',{text:x}))));
+  const tbl=h('div',{class:'card scroll-x'},h('table',{class:'table'},head,h('tbody',{},list.map(rowOf))));
+  b.append(list.length?tbl:h('div',{class:'empty',text:'No classes yet.'}));
+}
+function addClass(){
+  const name=$('#cName').value.trim(),code=$('#cCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),er=$('#cErr');
+  if(code.length<4){er.textContent='Code needs at least 4 letters or numbers.';return}
+  if(Classes.all().some(c=>c.code===code)){er.textContent='That code is already used.';return}
+  const all=Classes.all();all.push({id:rid(8),name,code,teacherId:$('#cTeacher').value,note:$('#cNote').value.trim(),created:Date.now()});Classes.save(all);toast('Class created.');renderTab();
+}
+
+/* ---- Invite & sync (admin) ---- */
+function tabSync(b){
+  let withAdmins=false;
+  const link=()=>location.href.split('#')[0]+'#sync='+enc(buildPayload(withAdmins));
+  const ta=h('textarea',{class:'mono',readonly:true,rows:'4'});ta.value=link();
+  const chk=h('input',{type:'checkbox',style:'width:auto',onchange:e=>{withAdmins=e.target.checked;ta.value=link()}});
+  const cl=cloudOn()?h('div',{class:'card stack',style:'margin-bottom:14px'},h('h3',{text:'Cloud accounts: ON'}),
+      h('p',{class:'muted small',style:'margin:0',text:'Accounts, classes, rights and notes are saved online. Open this portal on any PC or phone and sign in. Changes appear on other devices within a minute or when they sign in again.'}),
+      h('div',{id:'cloudSt',class:'small',text:cloudState.ok===false?'Last sync failed: '+cloudState.err:(cloudState.at?'Last synced '+new Date(cloudState.at).toLocaleTimeString():'Not synced yet')}),
+      h('div',{},h('button',{class:'btn',type:'button',text:'Sync now',onclick:async()=>{await cloudPush();toast(cloudState.ok?'Saved online.':'Failed: '+cloudState.err,5000);renderTab()}})))
+    :h('div',{class:'card stack',style:'margin-bottom:14px'},h('h3',{text:'Cloud accounts: OFF'}),
+      h('p',{class:'muted small',style:'margin:0',text:'Right now accounts live only in this browser. To use the same accounts on every PC, open the portal file in a text editor and fill cloudDb and cloudSecret at the top of the script (free Firebase Realtime Database). Until then, use the invite link below.'}));
+  b.append(cl,h('div',{class:'sec-h'},h('h2',{text:'Invite & sync'})),
+    h('div',{class:'card stack'},
+      h('p',{class:'muted',style:'margin:0',text:'Accounts live in each browser. To let students and teachers sign in on their own phones and computers, send them this link. Opening it saves their account on their device. Send it again after you add or remove people.'}),
+      ta,
+      h('label',{style:'display:flex;gap:8px;align-items:center;grid-template-columns:none;font-weight:500'},chk,'Also include admin accounts (not recommended)'),
+      h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},
+        h('button',{class:'btn primary',type:'button',text:'Copy invite link',onclick:async()=>{try{await navigator.clipboard.writeText(ta.value);toast('Link copied.')}catch(e){ta.select();toast('Press Ctrl+C to copy.')}}}),
+        h('button',{class:'btn',type:'button',text:'Download accounts file',onclick:()=>download('liveclass-accounts.json',JSON.stringify(buildPayload(withAdmins)),'application/json')}),
+        h('button',{class:'btn',type:'button',text:'Import file',onclick:()=>$('#importFile').click()})),
+      h('p',{class:'small muted',style:'margin:0',text:'Passwords are stored as salted hashes, never as plain text. Anyone with the link can see those hashes, so use strong passwords and share the link only with your class.'})));
+}
+function download(name,text,type){const a=h('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove()}
+
+/* ---- Attendance (admin) ---- */
+function tabAttendance(b){
+  const list=DB.get('lc_attendance',[]).slice().reverse();
+  b.append(h('div',{class:'sec-h'},h('h2',{text:'Attendance'}),h('span',{class:'muted small',text:'Saved on this device when you end a class you started.'})));
+  if(!list.length){b.append(h('div',{class:'empty',text:'No class sessions recorded yet.'}));return}
+  b.append(h('div',{class:'stack'},list.map(s=>h('div',{class:'card'},h('div',{class:'sec-h'},h('div',{},h('h3',{text:s.cls}),h('div',{class:'muted small',text:new Date(s.start).toLocaleString()+' to '+fmtTime(s.end)+' · '+s.people.length+' people'})),
+    h('button',{class:'btn sm',type:'button',text:'Download CSV',onclick:()=>download('attendance-'+s.code+'.csv',csv(s.people),'text/csv')})),
+    h('div',{class:'scroll-x'},h('table',{class:'table'},h('thead',{},h('tr',{},['Name','Role','Joined','Left'].map(x=>h('th',{text:x})))),h('tbody',{},s.people.map(p=>h('tr',{},h('td',{text:p.name}),h('td',{text:p.role}),h('td',{text:fmtTime(p.joined)}),h('td',{text:p.left?fmtTime(p.left):'-'}))))))))));
+}
+const csv=p=>'Name,Role,Joined,Left\n'+p.map(x=>[x.name,x.role,new Date(x.joined).toLocaleString(),x.left?new Date(x.left).toLocaleString():''].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+
+/* =====================================================================
+   LIVE CLASS
+   ===================================================================== */
+const M={};   // meeting state
+function resetM(){Object.keys(M).forEach(k=>delete M[k])}
+
+/* ---------- local media ---------- */
+function dummyVideo(){const c=document.createElement('canvas');c.width=320;c.height=180;const x=c.getContext('2d');let t=0;const iv=setInterval(()=>{x.fillStyle='#14171d';x.fillRect(0,0,320,180);x.fillStyle='#14171d';x.fillRect(t++%2,0,1,1)},200);const tr=c.captureStream(5).getVideoTracks()[0];tr.__iv=iv;tr.__dummy=true;return tr}
+function dummyAudio(){const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();const d=ctx.createMediaStreamDestination();const tr=d.stream.getAudioTracks()[0];tr.__dummy=true;tr.__ctx=ctx;return tr}
+async function getMedia(){
+  const tries=[{audio:true,video:{width:{ideal:1280},height:{ideal:720}}},{audio:true},{video:true}];
+  for(const c of tries){try{const s=await navigator.mediaDevices.getUserMedia(c);return s}catch(e){M.mediaErr=e}}
+  return null;
+}
+function micBtnState(btn,on,iconOn,iconOff){btn.replaceChildren(svg(on?iconOn:iconOff));btn.classList.toggle('off',!on)}
+
+/* ---------- pre-join ---------- */
+async function openPrejoin(cls){
+  if(M.cls&&M.joined){toast('Leave your current class first.');return}
+  if(!canHost(cls)&&lockedClass(cls)){toast('This class has ended. You can join again only after the teacher starts a new class.',5000);return}
+  resetM();M.cls=cls;M.host=canHost(cls);show('preView');
+  $('#pvTitle').textContent=cls.name;
+  $('#pvSub').textContent=M.host?'You are the host. Students can join once you start.':'Check your camera and microphone, then join.';
+  $('#pvAv').textContent=initials(me.name);$('#pvWarn').textContent='';$('#pvJoin').disabled=true;
+  $('#pvJoin').textContent=M.host?'Start class':'Join now';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#pvWarn').textContent='This browser cannot use the camera or microphone. Use https:// or localhost, or a newer browser.'}
+  const s=navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?await getMedia():null;
+  if(!M.cls||M.joined)return; // user left meanwhile
+  M.aTrack=s&&s.getAudioTracks()[0]||null;M.vTrack=s&&s.getVideoTracks()[0]||null;
+  M.micOn=!!M.aTrack&&can('mic');M.camOn=!!M.vTrack&&can('cam');
+  if(M.aTrack&&!M.micOn)M.aTrack.enabled=false;if(M.vTrack&&!M.camOn)M.vTrack.enabled=false;
+  if(!M.aTrack&&!M.vTrack)$('#pvWarn').textContent='No camera or microphone available. You can still join and use chat and files.';
+  else if(!M.aTrack)$('#pvWarn').textContent='No microphone found. You will join without sound.';
+  else if(!M.vTrack)$('#pvWarn').textContent='No camera found. You will join with camera off.';
+  $('#pvVideo').srcObject=M.vTrack?new MediaStream([M.vTrack]):null;
+  drawPre();$('#pvJoin').disabled=false;
+}
+function drawPre(){
+  micBtnState($('#pvMic'),M.micOn,'mic','micoff');micBtnState($('#pvCam'),M.camOn,'cam','camoff');
+  $('#pvOff').hidden=M.camOn;
+}
+$('#pvMic').addEventListener('click',()=>{if(!M.aTrack){toast('No microphone found.');return}if(!M.micOn&&!can('mic')){toast('Your admin has turned off your microphone.');return}M.micOn=!M.micOn;M.aTrack.enabled=M.micOn;drawPre()});
+$('#pvCam').addEventListener('click',()=>{if(!M.vTrack){toast('No camera found.');return}if(!M.camOn&&!can('cam')){toast('Your admin has turned off your camera.');return}M.camOn=!M.camOn;M.vTrack.enabled=M.camOn;drawPre()});
+$('#pvBack').addEventListener('click',()=>{stopLocal();resetM();show('appView')});
+function stopLocal(){[M.aTrack,M.vTrack,M.screenTrack].forEach(t=>{if(t){try{t.stop()}catch(e){}}});if(M.dv){clearInterval(M.dv.__iv)}if(M.da&&M.da.__ctx)try{M.da.__ctx.close()}catch(e){}}
+$('#pvJoin').addEventListener('click',()=>{if(M.aTrack)M.aTrack.enabled=M.micOn;if(M.vTrack)M.vTrack.enabled=M.camOn;startMeeting()});
+
+/* ---------- start ---------- */
+function startMeeting(){
+  M.joined=true;M.parts={};M.hist=[];M.t0=Date.now();M.unread=0;M.files={};M.speakers={};M.attend=[];
+  M.dv=dummyVideo();M.da=dummyAudio();
+  M.hand=false;M.sharing=false;
+  M.stream=new MediaStream([M.aTrack||M.da,M.vTrack||M.dv]);
+  M.base='lc-'+portalKey()+'-'+M.cls.code.toLowerCase();
+  M.hostId=M.base+'-host';
+  show('meetView');$('#mTitle').textContent=M.cls.name;$('#mCode').textContent='Code '+M.cls.code;
+  $('#side').hidden=true;buildBar();addPart('me',{pid:'me',name:me.name,role:me.role,uid:me.id,mic:M.micOn,cam:M.camOn,hand:false,local:true,stream:M.stream});
+  loadChatHistory();renderPeople();layout();
+  $('#attach').disabled=!can('files');$('#chatIn').disabled=!can('chat');$('#sendBtn').disabled=!can('chat');$('#chatIn').placeholder=can('chat')?'Message everyone':'Chat is turned off for your account';
+  M.timer=setInterval(()=>{const s=Math.floor((Date.now()-M.t0)/1000);$('#mTimer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000);
+  window.addEventListener('beforeunload',warnLeave);
+  if(typeof Peer==='undefined'){setStatus('Could not load the call library (PeerJS). Check your internet connection and reload.',false);return}
+  M.host?becomeHost():joinAsGuest();
+}
+const warnLeave=e=>{e.preventDefault();e.returnValue=''};
+function peerOpts(){return Object.assign({debug:1,config:{iceServers:SETTINGS.iceServers}},SETTINGS.peerServer||{})}
+function setStatus(txt,spin=true){let s=$('#mStatus');if(!txt){if(s)s.remove();return}if(!s){s=h('div',{class:'status',id:'mStatus'});$('#stage').append(s)}s.replaceChildren(...[spin?h('span',{class:'spin'}):null,h('span',{text:txt})].filter(Boolean))}
+
+function becomeHost(){
+  setStatus('Starting your class…');
+  const p=new Peer(M.hostId,peerOpts());M.peer=p;
+  p.on('open',()=>{M.sid=rid(8);M.isHost=true;M.myPid=M.hostId;M.parts.me.pid=M.hostId;M.connected=true;setStatus(null);toast('Class started. Students can join now.');recordAttend(me,M.hostId,true);renderPeople()});
+  p.on('error',e=>{
+    if(e.type==='unavailable-id'){p.destroy();M.peer=null;toast('This class is already live. Joining as a participant.');M.host=false;joinAsGuest();return}
+    onPeerError(e);
+  });
+  wirePeer(p);
+}
+function joinAsGuest(){
+  setStatus('Connecting…');
+  const pid=M.base+'-'+me.id+'-'+rid(4);
+  const p=new Peer(pid,peerOpts());M.peer=p;M.myPid=pid;
+  p.on('open',()=>{M.parts.me.pid=pid;connectHost()});
+  p.on('error',e=>{
+    if(e.type==='peer-unavailable'){if(!M.connected&&M.peer){setStatus('Waiting for the teacher to start the class…');clearTimeout(M.retry);M.retry=setTimeout(connectHost,3000)}return}
+    onPeerError(e);
+  });
+  wirePeer(p);
+}
+function onPeerError(e){
+  const map={'network':'Network problem. Check your internet.','server-error':'Could not reach the call server.','socket-error':'Could not reach the call server.','socket-closed':'Connection to the call server closed.','browser-incompatible':'This browser does not support calls.'};
+  setStatus(map[e.type]||('Connection problem: '+e.type),false);
+}
+function wirePeer(p){
+  p.on('connection',conn=>wireConn(conn));
+  p.on('call',call=>{call.answer(M.stream);wireCall(call)});
+  p.on('disconnected',()=>{if(M.peer===p&&!p.destroyed){try{p.reconnect()}catch(e){}}});
+}
+function connectHost(){
+  if(!M.peer||M.peer.destroyed||M.isHost)return;
+  const c=M.peer.connect(M.hostId,{reliable:true});M.hostConn=c;wireConn(c,true);
+}
+function hello(){return {t:'hello',pid:M.myPid,name:me.name,role:me.role,uid:me.id,mic:M.micOn,cam:M.camOn,hand:M.hand,share:M.sharing}}
+function wireConn(c,outgoing){
+  c.on('open',()=>{let p=M.parts[c.peer];if(!p&&outgoing)p=addPart(c.peer,{pid:c.peer,name:'Participant',role:'student'});if(p)p.conn=c;if(outgoing)c.send(hello())});
+  c.on('data',d=>{try{onData(c,d)}catch(e){console.error(e)}});
+  c.on('close',()=>{if(M.hostConn===c&&!M.ended&&!M.left){setStatus('Lost connection to the teacher. Reconnecting…');M.connected=false;clearTimeout(M.retry);M.retry=setTimeout(connectHost,3000)}dropPart(c.peer)});
+  c.on('error',()=>{});
+}
+function wireCall(call){
+  const p=M.parts[call.peer]||addPart(call.peer,{pid:call.peer,name:'Participant',role:'student'});p.call=call;
+  call.on('stream',s=>attachStream(call.peer,s));
+  call.on('close',()=>{});
+}
+function recordAttend(u,pid,joined){if(joined){M.attend.push({pid,name:u.name,role:u.role,joined:Date.now(),left:null})}else{const r=M.attend.find(a=>a.pid===pid&&!a.left);if(r)r.left=Date.now()}}
+
+/* ---------- messages ---------- */
+function bc(msg,exceptPid){Object.values(M.parts).forEach(p=>{if(p.local||p.pid===exceptPid)return;if(p.conn&&p.conn.open)try{p.conn.send(msg)}catch(e){}})}
+function sendTo(pid,msg){const p=M.parts[pid];if(p&&p.conn&&p.conn.open)try{p.conn.send(msg)}catch(e){}}
+function peerList(except){return Object.values(M.parts).filter(p=>!p.local&&p.pid!==except&&p.conn&&p.conn.open&&p.hello).map(partInfo).concat([{...partInfo(M.parts.me),pid:M.myPid}])}
+const partInfo=p=>({pid:p.pid,name:p.name,role:p.role,uid:p.uid,mic:p.mic,cam:p.cam,hand:p.hand,share:p.share});
+function onData(c,d){
+  const from=c.peer;if(!d||!d.t)return;
+  switch(d.t){
+    case 'hello':{
+      const p=M.parts[from]||addPart(from,{pid:from});Object.assign(p,{name:d.name,role:d.role,uid:d.uid,mic:d.mic,cam:d.cam,hand:d.hand,share:d.share,conn:c,hello:true});
+      updateTile(from);renderPeople();
+      if(!p.announced){p.announced=true;sys(d.name+' joined')}
+      if(M.isHost){recordAttend({name:d.name,role:d.role},from,true);sendTo(from,{t:'welcome',hostPid:M.myPid,sid:M.sid,notes:getNotes(),peers:peerList(from),hist:M.hist.slice(-50),test:M.testOn?M.testPub:null,remain:M.testOn?testRemain():null,done:!!(M.results&&M.results[d.uid])});if(M.testOn&&M.testPub.hasPdf)sendTestPdf([M.parts[from]])}
+      break}
+    case 'welcome':{
+      M.connected=true;setStatus(null);clearTimeout(M.retry);M.hostPid=d.hostPid;M.sid=d.sid;mergeNotes(d.notes);if(d.test)startStudentTest(d.test,d.remain,d.done);
+      d.peers.forEach(info=>{
+        if(info.pid===M.myPid)return;
+        const ex=M.parts[info.pid];if(ex&&ex.conn&&ex.conn.open&&ex.call){Object.assign(ex,info,{hello:true});updateTile(info.pid);return}
+        const p=ex||addPart(info.pid,{});Object.assign(p,info,{hello:true,announced:true});
+        if(info.pid===d.hostPid){p.conn=M.hostConn}else if(!p.conn){const cc=M.peer.connect(info.pid,{reliable:true});wireConn(cc,true)}
+        if(!p.call){const call=M.peer.call(info.pid,M.stream);wireCall(call)}
+        updateTile(info.pid);
+      });
+      (d.hist||[]).forEach(m=>{if(!M.hist.some(x=>x.id===m.id)){M.hist.push(m);if(!hasMsg(m.id))addChat(m,true)}});
+      renderPeople();sys('You joined the class');break}
+    case 'chat':{const m={id:d.id,uid:d.uid,from:d.from,text:d.text,ts:d.ts};pushHist(m);addChat(m);break}
+    case 'fmeta':{M.files[d.id]={meta:d,chunks:[],got:0};addChat({id:d.id,uid:d.uid,from:d.from,ts:d.ts,file:{name:d.name,size:d.size,type:d.type}});break}
+    case 'fchunk':{const f=M.files[d.id];if(!f)break;f.chunks[d.i]=d.d;f.got++;fileProgress(d.id,f.got/f.meta.n);if(f.got===f.meta.n){const blob=new Blob(f.chunks,{type:f.meta.type||'application/octet-stream'});f.url=URL.createObjectURL(blob);f.chunks=null;fileDone(d.id,f.url)}break}
+    case 'state':{const p=M.parts[from];if(!p)break;Object.assign(p,{mic:d.mic,cam:d.cam,hand:d.hand,share:d.share});if(d.hand&&!p.handShown){sys(p.name+' raised a hand')}p.handShown=d.hand;updateTile(from);renderPeople();break}
+    case 'mute-all':if(!M.isHost&&M.micOn){setMic(false);toast('The teacher muted everyone.')}break;
+    case 'mute':if(M.micOn){setMic(false);toast('The teacher muted your microphone.')}break;
+    case 'kick':toast('You were removed from the class by the teacher.',6000);leave(true);break;
+    case 'end':if(!M.isHost){const cls=M.cls,note=String(d.note||'').slice(0,200);lockClass(cls,M.sid,note);M.ended=true;leave(true);showEndNotice(cls,note)}break;
+    case 'probe':c.send({t:'probe-ok',sid:M.sid});break;
+    case 'react':showReact(d.e,d.name);break;
+    case 'tstart':if(!M.isHost)startStudentTest(d.test,d.remain,false);break;
+    case 'tpmeta':M.tpdf={n:d.n,got:0,chunks:[]};break;
+    case 'tpchunk':{const f=M.tpdf;if(!f)break;f.chunks[d.i]=d.d;f.got++;if(f.got===f.n){f.url=URL.createObjectURL(new Blob(f.chunks,{type:'application/pdf'}));f.chunks=null;attachTestPdf()}break}
+    case 'tres':if(M.tt){M.tt.res=d;drawDone()}break;
+    case 'tend':if(M.tt){M.tt.ended=true;if(!M.tt.submitted)submitTest(true);else drawDone()}break;
+    case 'tans':if(M.isHost)gradeAnswer(from,d);break;
+    case 'tflag':if(M.isHost&&M.testOn){M.flags=M.flags||{};M.flags[d.uid]=d.sw;paintHostPanel()}break;
+  }
+}
+
+/* ---------- participants + tiles ---------- */
+function addPart(pid,o){const p=M.parts[pid]=Object.assign({pid,name:'Participant',role:'student',mic:true,cam:true,hand:false},o);buildTile(p);layout();return p}
+function dropPart(pid){
+  const p=M.parts[pid];if(!p||p.local)return;
+  if(p.announced||p.hello)sys(p.name+' left');
+  if(M.isHost)recordAttend(p,pid,false);
+  try{p.call&&p.call.close()}catch(e){}try{p.conn&&p.conn.close()}catch(e){}
+  if(M.pinned===pid)M.pinned=null;
+  stopMeter(pid);p.tile&&p.tile.remove();delete M.parts[pid];layout();renderPeople();
+}
+function buildTile(p){
+  const v=h('video',{autoplay:true,playsinline:true});if(p.local)v.muted=true;
+  const av=h('div',{class:'av'},h('div',{class:'big-av',text:initials(p.name)}));
+  const st=h('div',{class:'st'});const nm=h('div',{class:'nm'},h('span',{text:p.name}));
+  const t=h('div',{class:'tile'+(p.local?' me':''),'data-pid':p.pid,onclick:()=>{M.pinned=M.pinned===p.pid?null:p.pid;layout()}},v,av,st,nm);
+  p.tile=t;p.video=v;p.av=av;p.stEl=st;p.nmEl=nm;
+  if(p.stream){v.srcObject=p.stream}
+  $('#stage').append(t);updateTile(p.pid);
+}
+function updateTile(pid){
+  const p=M.parts[pid];if(!p||!p.tile)return;
+  const name=p.local?p.name+' (You)':p.name;
+  p.nmEl.firstChild.textContent=name;p.av.firstChild.textContent=initials(p.name);
+  const camOn=p.local?M.camOn||M.sharing:p.cam||p.share;
+  p.av.hidden=!!camOn&&(p.local||!!p.stream);
+  p.tile.classList.toggle('share',!!(p.local?M.sharing:p.share));
+  const mic=p.local?M.micOn:p.mic,hand=p.local?M.hand:p.hand;
+  p.stEl.replaceChildren(...[hand?h('i',{class:'handi'},svg('hand')):null,!mic?h('i',{class:'mutei'},svg('micoff')):null].filter(Boolean));
+}
+function attachStream(pid,s){
+  const p=M.parts[pid]||addPart(pid,{});p.stream=s;if(p.video)p.video.srcObject=s;
+  const pl=p.video&&p.video.play&&p.video.play();if(pl&&pl.catch)pl.catch(()=>{});
+  updateTile(pid);startMeter(pid,s);
+}
+function layout(){
+  const st=$('#stage'),tiles=Object.values(M.parts).filter(p=>p.tile);
+  const n=tiles.length;$('#mCount').textContent=n+(n===1?' person':' people');
+  const pinned=M.pinned&&M.parts[M.pinned];
+  if(pinned){
+    st.className='stage spot';st.style.gridTemplateColumns='';
+    let strip=$('.strip',st);if(!strip){strip=h('div',{class:'strip'});st.append(strip)}
+    tiles.forEach(p=>{p.tile.classList.toggle('pinned',p.pid===M.pinned);(p.pid===M.pinned?st:strip).append(p.tile)});
+  }else{
+    st.className='stage';const strip=$('.strip',st);if(strip)strip.remove();
+    tiles.forEach(p=>{p.tile.classList.remove('pinned');st.append(p.tile)});
+    const cols=n<=1?1:n<=4?2:n<=9?3:4;
+    st.style.gridTemplateColumns='repeat('+(window.innerWidth<820?Math.min(cols,2):cols)+',minmax(0,1fr))';
+  }
+  const s=$('#mStatus');if(s)st.append(s);
+}
+window.addEventListener('resize',()=>{if(M.joined)layout()});
+
+/* speaking indicator */
+function startMeter(pid,s){
+  try{
+    if(!s.getAudioTracks().length)return;stopMeter(pid);
+    const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();const an=ctx.createAnalyser();an.fftSize=256;
+    ctx.createMediaStreamSource(new MediaStream([s.getAudioTracks()[0]])).connect(an);const buf=new Uint8Array(an.frequencyBinCount);
+    const iv=setInterval(()=>{an.getByteFrequencyData(buf);let sum=0;for(const x of buf)sum+=x;const p=M.parts[pid];if(p&&p.tile)p.tile.classList.toggle('speaking',sum/buf.length>14&&(p.local?M.micOn:p.mic!==false))},250);
+    M.speakers[pid]={ctx,iv};
+  }catch(e){}
+}
+function stopMeter(pid){const m=M.speakers&&M.speakers[pid];if(m){clearInterval(m.iv);try{m.ctx.close()}catch(e){}delete M.speakers[pid]}}
+
+/* ---------- bottom bar ---------- */
+function ctl(key,label,icon,fn,extra){
+  const b=h('button',{class:'cb',type:'button',id:'cb_'+key,'aria-label':label,onclick:fn},h('span',{class:'round'},svg(icon)),h('small',{text:label}));return b;
+}
+function buildBar(){
+  const bar=$('#bar');bar.replaceChildren(
+    ctl('mic','Mic','mic',()=>setMic(!M.micOn)),ctl('cam','Camera','cam',()=>setCam(!M.camOn)),
+    ctl('share','Present','screen',toggleShare),ctl('hand','Raise hand','hand',()=>{M.hand=!M.hand;pushState();paintBar();updateTile(M.myPid||'me');updateTile('me')}),
+    emoCtl(),ctl('chat','Chat','chat',()=>openSide('chat')),ctl('ppl','People','people',()=>openSide('ppl')),
+    ctl('leave','Leave','leave',()=>leave(false)));
+  $('#cb_leave .round').classList.add('off');
+  if(M.host){if(can('test'))bar.insertBefore(ctl('test','Test','test',hostTestClick),$('#cb_leave'));bar.append(ctl('end','End for all','end',endForAll))}
+  paintBar();
+}
+function paintBar(){
+  const set=(k,on,iconOn,iconOff)=>{const r=$('#cb_'+k+' .round');if(!r)return;r.replaceChildren(svg(on?iconOn:iconOff));r.classList.toggle('off',!on)};
+  set('mic',M.micOn,'mic','micoff');set('cam',M.camOn,'cam','camoff');
+  const sh=$('#cb_share .round');sh.classList.toggle('on',M.sharing);const hd=$('#cb_hand .round');hd.classList.toggle('on',M.hand);
+  const ch=$('#cb_chat');let d=$('.dot',ch);if(M.unread>0){if(!d){d=h('span',{class:'dot'});ch.append(d)}d.textContent=M.unread}else if(d)d.remove();
+  if(M.parts&&M.parts.me){updateTile('me')}
+}
+function pushState(){bc({t:'state',mic:M.micOn,cam:M.camOn,hand:M.hand,share:M.sharing})}
+function setMic(on){
+  if(on&&!can('mic')){toast('Your admin has turned off your microphone.');return}
+  if(on&&!M.aTrack){toast('No microphone found.');return}
+  M.micOn=on;if(M.aTrack)M.aTrack.enabled=on;if(M.parts.me)M.parts.me.mic=on;paintBar();pushState();
+}
+async function setCam(on){
+  if(on&&!can('cam')){toast('Your admin has turned off your camera.');return}
+  if(on&&!M.vTrack){
+    try{const s=await navigator.mediaDevices.getUserMedia({video:true});M.vTrack=s.getVideoTracks()[0];if(!M.sharing)swapVideo(M.vTrack);else M.pendingCam=true}catch(e){toast('No camera available.');return}
+  }
+  M.camOn=on;if(M.vTrack)M.vTrack.enabled=on;if(M.parts.me)M.parts.me.cam=on;paintBar();pushState();
+}
+function swapVideo(track){
+  const old=M.stream.getVideoTracks()[0];if(old===track)return;
+  if(old)M.stream.removeTrack(old);M.stream.addTrack(track);
+  const me_=M.parts.me;if(me_&&me_.video){me_.video.srcObject=new MediaStream([track,...M.stream.getAudioTracks()]);me_.video.muted=true}
+  Object.values(M.parts).forEach(p=>{const pc=p.call&&p.call.peerConnection;if(!pc)return;const s=pc.getSenders().find(x=>x.track&&x.track.kind==='video')||pc.getSenders().find(x=>!x.track);if(s)s.replaceTrack(track).catch(()=>{})});
+}
+async function toggleShare(){
+  if(M.sharing){stopShare();return}
+  if(!can('present')){toast('You do not have the right to share your screen.');return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){toast('Screen sharing is not supported on this device.');return}
+  try{
+    const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const t=s.getVideoTracks()[0];
+    M.screenTrack=t;M.sharing=true;t.enabled=true;swapVideo(t);t.addEventListener('ended',stopShare);paintBar();pushState();
+  }catch(e){if(e&&e.name!=='NotAllowedError')toast('Could not start sharing.')}
+}
+function stopShare(){
+  if(!M.sharing)return;try{M.screenTrack.stop()}catch(e){}
+  M.sharing=false;M.screenTrack=null;swapVideo(M.vTrack||M.dv);if(M.vTrack)M.vTrack.enabled=M.camOn;paintBar();pushState();
+}
+function openSide(which){
+  if(M.testActive&&!M.isHost&&!M.host){toast('Chat is closed during the test.');return}
+  const side=$('#side');if(!side.hidden&&M.side===which){side.hidden=true;M.side=null;layout();return}
+  side.hidden=false;M.side=which;$('#stChat').classList.toggle('on',which==='chat');$('#stPpl').classList.toggle('on',which==='ppl');
+  $('#paneChat').hidden=which!=='chat';$('#panePpl').hidden=which!=='ppl';
+  if(which==='chat'){M.unread=0;paintBar();const m=$('#msgs');m.scrollTop=m.scrollHeight;setTimeout(()=>$('#chatIn').focus(),50)}else renderPeople();
+}
+$('#stChat').addEventListener('click',()=>{M.side=null;openSide('chat')});
+$('#stPpl').addEventListener('click',()=>{M.side=null;openSide('ppl')});
+$('#sideX').addEventListener('click',()=>{$('#side').hidden=true;M.side=null});
+
+/* ---------- people panel ---------- */
+function renderPeople(){
+  if(!M.joined)return;const box=$('#pplList');if(!box)return;
+  $('#hostTools').hidden=!M.isHost;
+  box.replaceChildren(...Object.values(M.parts).sort((a,b)=>(b.local?1:0)-(a.local?1:0)).map(p=>{
+    const mic=p.local?M.micOn:p.mic,hand=p.local?M.hand:p.hand;
+    return h('div',{class:'pr'},h('span',{class:'avatar',text:initials(p.name)}),h('span',{class:'n',text:p.name+(p.local?' (You)':'')}),h('span',{class:'badge '+p.role,text:p.role}),
+      hand?svg('hand'):null,svg(mic?'mic':'micoff',mic?'':'bad'),
+      M.isHost&&!p.local?h('button',{class:'btn sm ghost',type:'button',text:'Mute',onclick:()=>sendTo(p.pid,{t:'mute'})}):null,
+      M.isHost&&!p.local?h('button',{class:'btn sm danger',type:'button',text:'Remove',onclick:()=>{sendTo(p.pid,{t:'kick'});setTimeout(()=>dropPart(p.pid),300)}}):null)}));
+}
+$('#muteAll').addEventListener('click',()=>{bc({t:'mute-all'});toast('Muted everyone.')});
+$('#csvBtn').addEventListener('click',()=>download('attendance-'+M.cls.code+'.csv',csv(M.attend),'text/csv'));
+
+/* ---------- chat ---------- */
+function chatKey(){return 'lc_chat_'+M.cls.code}
+function pushHist(m){M.hist.push(m);if(M.hist.length>150)M.hist.shift();const s=DB.get(chatKey(),[]);if(!s.some(x=>x.id===m.id)){s.push(m.file?{id:m.id,uid:m.uid,from:m.from,ts:m.ts,file:m.file}:m);DB.set(chatKey(),s.slice(-120))}}
+function loadChatHistory(){
+  const s=DB.get(chatKey(),[]);$('#msgs').replaceChildren();
+  if(s.length){s.forEach(m=>addChat(m,true,true));$('#msgs').append(h('div',{class:'sys',text:'Earlier messages above'}))}
+  sys('Class chat. You can send text, PDFs and other files.');
+}
+const hasMsg=id=>!!$('#msgs [data-id="'+id+'"]');
+function sys(t){const m=$('#msgs');if(!m)return;m.append(h('div',{class:'sys',text:t}));m.scrollTop=m.scrollHeight}
+function addChat(m,quiet,old){
+  const mine=m.uid===me.id&&!old||(m.uid===me.id&&old);
+  const box=h('div',{class:'msg'+(mine?' mine':''),'data-id':m.id},h('div',{class:'who',text:(mine?'You':m.from)+' · '+fmtTime(m.ts)}));
+  if(m.file){
+    const f=m.file,ext=(f.name.split('.').pop()||'file').slice(0,4).toUpperCase(),isPdf=/pdf$/i.test(f.name)||f.type==='application/pdf';
+    const card=h('div',{class:'b fcard'},h('div',{class:'fi'},h('div',{class:'ico'+(isPdf?' pdf':''),text:ext}),h('div',{},h('div',{class:'fn',text:f.name}),h('div',{class:'muted small',text:fmtSize(f.size)}))),
+      h('div',{class:'prog',id:'pg_'+m.id,hidden:true},h('i')),h('div',{class:'acts',id:'ac_'+m.id,style:'display:flex;gap:8px'}));
+    box.append(card);
+    if(old&&!(M.files[m.id]&&M.files[m.id].url)){$('.acts',card).append(h('span',{class:'muted small',text:'File is no longer available (sent in an earlier session).'}))}
+    else if(!mine&&!(M.files[m.id]&&M.files[m.id].url)){$('.prog',card).hidden=false}
+    else if(M.files[m.id]&&M.files[m.id].url)setTimeout(()=>fileDone(m.id,M.files[m.id].url),0);
+  }else{box.append(h('div',{class:'b',text:m.text}))}
+  const list=$('#msgs');list.append(box);list.scrollTop=list.scrollHeight;
+  if(!quiet&&!mine&&(!M.side||M.side!=='chat'||$('#side').hidden)){M.unread++;paintBar()}
+}
+function fileProgress(id,r){const p=$('#pg_'+id+' i');if(p)p.style.width=Math.round(r*100)+'%'}
+function fileDone(id,url){
+  const pg=$('#pg_'+id);if(pg)pg.hidden=true;const ac=$('#ac_'+id);if(!ac)return;
+  const meta=(M.files[id]&&M.files[id].meta)||{};const el=ac.closest('.msg');const name=$('.fn',el).textContent;
+  const type=meta.type||(M.files[id]&&M.files[id].type)||'';ac.replaceChildren();
+  if(/^image\//.test(type)&&!$('img',el)){const im=h('img',{src:url,alt:name});$('.fcard',el).insertBefore(im,pg)}
+  ac.append(h('a',{class:'btn sm primary',href:url,target:'_blank',rel:'noopener',text:/pdf$/i.test(name)||type==='application/pdf'?'Open PDF':'Open'}),h('a',{class:'btn sm',href:url,download:name,text:'Download'}));
+}
+function sendText(){
+  const ta=$('#chatIn'),text=ta.value.trim();if(!text)return;
+  if(!can('chat')){toast('You do not have the right to send messages.');return}ta.value='';ta.style.height='';
+  const m={id:rid(10),uid:me.id,from:me.name,text,ts:Date.now()};pushHist(m);addChat(m);bc({t:'chat',...m});
+}
+$('#attach').append(svg('clip'));$('#sendBtn').append(svg('send'));
+$('#sendBtn').addEventListener('click',sendText);
+$('#chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendText()}});
+$('#chatIn').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,110)+'px'});
+$('#attach').addEventListener('click',()=>$('#fileIn').click());
+$('#fileIn').addEventListener('change',e=>{Array.from(e.target.files).forEach(sendFile);e.target.value=''});
+const CH=16*1024;
+async function sendFile(file){
+  if(!can('files')){toast('You do not have the right to upload files.');return}
+  if(file.size>SETTINGS.maxFileMB*1048576){toast(file.name+' is larger than '+SETTINGS.maxFileMB+' MB.');return}
+  if(file.size===0){toast(file.name+' is empty.');return}
+  const id=rid(10),n=Math.ceil(file.size/CH),ts=Date.now();
+  const meta={t:'fmeta',id,uid:me.id,from:me.name,ts,name:file.name,size:file.size,type:file.type,n};
+  M.files[id]={meta,url:URL.createObjectURL(file),type:file.type,chunks:null};
+  const m={id,uid:me.id,from:me.name,ts,file:{name:file.name,size:file.size,type:file.type}};pushHist(m);addChat(m);
+  const targets=Object.values(M.parts).filter(p=>!p.local&&p.conn&&p.conn.open);
+  if(!targets.length)toast('No one else is in the class yet. They will not receive this file.');
+  const buf=await file.arrayBuffer();
+  await Promise.all(targets.map(async p=>{
+    try{p.conn.send(meta);
+      for(let i=0;i<n;i++){
+        const dc=p.conn.dataChannel;while(dc&&dc.bufferedAmount>1048576){await sleep(40)}
+        if(!p.conn.open)return;
+        p.conn.send({t:'fchunk',id,i,d:buf.slice(i*CH,(i+1)*CH)});
+        if(i%32===31)await sleep(0);
+      }}catch(e){}
+  }));
+}
+
+/* ---------- leave / end ---------- */
+function endForAll(){
+  const bar=$('#bar');if($('#endConfirm'))return;
+  const note=h('input',{id:'endNote',maxlength:'200',placeholder:'Leave a note for students (optional)',style:'min-width:240px;flex:1;background:#0c0e12;border:1px solid var(--line);border-radius:8px;padding:6px 10px'});
+  const box=h('div',{id:'endConfirm',class:'pill',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;white-space:normal;max-width:96vw'},'End class for everyone? Students cannot join again until you start a new class.',note,
+    h('button',{class:'btn sm danger',type:'button',text:'End class',onclick:()=>{M.ended=true;bc({t:'end',note:note.value.trim()});setTimeout(()=>leave(true),250)}}),h('button',{class:'btn sm ghost',type:'button',text:'Cancel',onclick:()=>box.remove()}));
+  bar.append(box);
+}
+function leave(silent){
+  if(M.left)return;closeStudentTest();clearInterval(M.hostTi);M.left=true;clearTimeout(M.retry);clearInterval(M.timer);window.removeEventListener('beforeunload',warnLeave);
+  if(M.isHost&&M.attend&&M.attend.length){
+    const now=Date.now();M.attend.forEach(a=>{if(!a.left)a.left=now});
+    const all=DB.get('lc_attendance',[]);all.push({cls:M.cls.name,code:M.cls.code,start:M.t0,end:now,people:M.attend});DB.set('lc_attendance',all.slice(-50));
+  }
+  Object.keys(M.parts||{}).forEach(pid=>{const p=M.parts[pid];stopMeter(pid);if(!p.local){try{p.call&&p.call.close()}catch(e){}try{p.conn&&p.conn.close()}catch(e){}}});
+  try{M.peer&&M.peer.destroy()}catch(e){}
+  Object.values(M.files||{}).forEach(f=>{});
+  stopLocal();$('#stage').replaceChildren();$('#msgs').replaceChildren();
+  resetM();show('appView');enterApp();
+  if(!silent)toast('You left the class.');
+}
+
+/* =====================================================================
+   REACTIONS / EMOJI
+   ===================================================================== */
+const EMOJIS=['👍','👏','❤️','😂','😮','🎉','🙏','🤔','👎','🔥','💯','✅'];
+function emoCtl(){
+  const b=h('button',{class:'cb',type:'button',id:'cb_emo','aria-label':'Reactions',onclick:e=>{e.stopPropagation();pickEmoji(e=>{showReact(e,me.name);bc({t:'react',e,name:me.name})})}},h('span',{class:'round emo',text:'😊'}),h('small',{text:'React'}));
+  return b;
+}
+function pickEmoji(cb){
+  const box=$('#emojiBox');if(!box.hidden){box.hidden=true;return}
+  box.replaceChildren(...EMOJIS.map(e=>h('button',{type:'button',text:e,onclick:ev=>{ev.stopPropagation();box.hidden=true;cb(e)}})));box.hidden=false;
+}
+document.addEventListener('click',e=>{const b=$('#emojiBox');if(b&&!b.hidden&&!e.target.closest('#emojiBox'))b.hidden=true});
+function showReact(e,name){
+  const d=h('div',{class:'fe',style:'left:'+(8+Math.random()*80)+'%'},h('b',{text:e}),h('i',{text:name||''}));
+  $('#floatLayer').append(d);setTimeout(()=>d.remove(),2700);
+}
+
+/* =====================================================================
+   CLASS ENDED NOTICE + LOCK
+   ===================================================================== */
+function lockClass(cls,sid,note){if(!cls)return;const l=DB.get('lc_closed',{});l[cls.code]={sid:sid||'',ts:Date.now(),note:note||''};DB.set('lc_closed',l)}
+function lockedClass(cls){return (DB.get('lc_closed',{}))[cls.code]||null}
+function unlockClass(cls){const l=DB.get('lc_closed',{});delete l[cls.code];DB.set('lc_closed',l)}
+function showEndNotice(cls,note){
+  $('#enText').replaceChildren('Your teacher closed "'+(cls?cls.name:'the class')+'". You cannot sign in to this class again until the teacher starts a new class.',...(note?[h('div',{class:'box',style:'margin-top:12px;text-align:left;color:var(--fg)'},h('b',{class:'small muted',text:'Note from your teacher'}),h('div',{style:'white-space:pre-wrap',text:note}))]:[]));
+  $('#endNotice').hidden=false;
+}
+$('#enOk').addEventListener('click',()=>{$('#endNotice').hidden=true;if(typeof renderTab==='function'&&me)renderTab()});
+function classBtns(c){
+  if(canHost(c))return h('button',{class:'btn primary',type:'button',text:'Start class',onclick:()=>openPrejoin(c)});
+  if(lockedClass(c))return h('div',{style:'display:grid;gap:6px'},
+    h('div',{class:'pill',style:'color:#ff8d8d;border-color:#5a2a2a;text-align:center',text:'Class ended · closed'}),lockedClass(c).note?h('div',{class:'small',style:'white-space:pre-wrap',text:'Teacher note: '+lockedClass(c).note}):null,
+    h('button',{class:'btn',type:'button',text:'Check if teacher started again',onclick:async ev=>{
+      const b=ev.target;b.disabled=true;b.textContent='Checking…';
+      const sid=await probeHost(c);b.disabled=false;b.textContent='Check if teacher started again';
+      const lk=lockedClass(c);
+      if(sid&&(!lk||sid!==lk.sid)){unlockClass(c);toast('New class is live. Joining…');openPrejoin(c)}
+      else toast(sid?'This is the class that already ended.':'The teacher has not started a new class yet.',4000)}}));
+  return h('button',{class:'btn primary',type:'button',text:'Join class',onclick:()=>openPrejoin(c)});
+}
+function probeHost(cls){return new Promise(res=>{
+  if(typeof Peer==='undefined'){res(null);return}
+  const base='lc-'+portalKey()+'-'+cls.code.toLowerCase();let done=false,pr;
+  const fin=v=>{if(done)return;done=true;try{pr&&pr.destroy()}catch(e){}res(v)};
+  setTimeout(()=>fin(null),7000);
+  try{pr=new Peer(base+'-probe-'+rid(4),peerOpts())}catch(e){return fin(null)}
+  pr.on('error',()=>{});
+  pr.on('open',()=>{const c=pr.connect(base+'-host',{reliable:true});c.on('open',()=>c.send({t:'probe'}));c.on('data',d=>{if(d&&d.t==='probe-ok')fin(d.sid||null)})});
+})}
+
+/* =====================================================================
+   TEST MODE
+   ===================================================================== */
+const norm=x=>String(x==null?'':x).toLowerCase().replace(/\s+/g,' ').trim();
+const fmtClock=s=>{s=Math.max(0,s);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const hashStr=x=>{let k=2166136261;for(const ch of x){k^=ch.charCodeAt(0);k=Math.imul(k,16777619)}return k>>>0};
+const rng=seed=>{let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const shuf=(arr,r)=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const csvCell=v=>'"'+String(v).replace(/"/g,'""')+'"';
+
+/* ---- host: builder ---- */
+let draft=null;
+const newDraft=()=>({title:'',mode:'perq',secs:60,mins:20,shuffleQ:true,shuffleO:true,showScore:true,qs:[],pdfFile:null,sheetN:0,sheetKey:[]});
+function hostTestClick(){
+  if(M.testPub){paintHostPanel();$('#testPanel').scrollIntoView&&0;openResults();return}
+  openBuilder();
+}
+function openBuilder(){
+  if(!draft)draft=newDraft();
+  const old=$('#tbModal');if(old)old.remove();
+  const m=h('div',{class:'modal',id:'tbModal'});const c=h('div',{class:'modal-card'});m.append(c);document.body.append(m);drawBuilder(c);
+}
+function closeModal(id){const m=$(id);if(m)m.remove()}
+function parseQuick(t){
+  const out=[];
+  t.split(/\n\s*\n/).forEach(b=>{
+    const lines=b.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)return;
+    const text=lines[0].replace(/^(\d+[.)]|q\d*[:.)])\s*/i,'');const opts=[];let ans=null;
+    lines.slice(1).forEach(l=>{let m=/^([A-Da-d])[.)]\s*(.+)$/.exec(l);if(m){opts.push(m[2]);return}m=/^(answer|ans)\s*[:=-]\s*(.+)$/i.exec(l);if(m)ans=m[2].trim()});
+    if(!text||ans==null)return;
+    if(opts.length>=2){const i=/^[A-Da-d]$/.test(ans)?ans.toUpperCase().charCodeAt(0)-65:opts.findIndex(o=>norm(o)===norm(ans));if(i>=0&&i<opts.length)out.push({id:rid(5),type:'mcq',text,opts,ans:i})}
+    else if(/^(true|false)$/i.test(ans))out.push({id:rid(5),type:'mcq',text,opts:['True','False'],ans:/^true$/i.test(ans)?0:1,fixed:true});
+    else out.push({id:rid(5),type:'short',text,ans});
+  });
+  return out;
+}
+function drawBuilder(c){
+  const d=draft,rer=()=>drawBuilder(c);
+  const saved=DB.get('lc_tests',[]);
+  c.replaceChildren(
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{text:'Conduct a test'}),h('button',{class:'btn sm ghost',type:'button',text:'Close',onclick:()=>closeModal('#tbModal')})),
+    saved.length?h('div',{class:'mrow'},h('label',{},'Saved tests',h('select',{id:'tbSaved'},saved.map((t,i)=>h('option',{value:i,text:t.title+' ('+t.qs.length+' Q)'})))),
+      h('button',{class:'btn sm',type:'button',text:'Load',onclick:()=>{const t=saved[+$('#tbSaved').value];draft=Object.assign(newDraft(),JSON.parse(JSON.stringify(t)));rer()}}),
+      h('button',{class:'btn sm danger',type:'button',text:'Delete',onclick:()=>{saved.splice(+$('#tbSaved').value,1);DB.set('lc_tests',saved);rer()}})):null,
+    h('div',{class:'mrow'},
+      h('label',{},'Test title',h('input',{value:d.title,maxlength:'60',placeholder:'Chapter 3 quiz',oninput:e=>d.title=e.target.value})),
+      h('label',{},'Timer type',h('select',{onchange:e=>{d.mode=e.target.value;rer()}},h('option',{value:'perq',text:'Countdown for each question',selected:d.mode==='perq'}),h('option',{value:'total',text:'One countdown for the whole test',selected:d.mode==='total'}))),
+      d.mode==='perq'?h('label',{},'Seconds per question',h('input',{type:'number',min:'5',max:'900',value:d.secs,oninput:e=>d.secs=+e.target.value})):h('label',{},'Minutes for the test',h('input',{type:'number',min:'1',max:'240',value:d.mins,oninput:e=>d.mins=+e.target.value}))),
+    h('div',{class:'mrow'},
+      h('label',{class:'chk'},h('input',{type:'checkbox',checked:d.shuffleQ,onchange:e=>d.shuffleQ=e.target.checked}),'Different question order for each student'),
+      h('label',{class:'chk'},h('input',{type:'checkbox',checked:d.shuffleO,onchange:e=>d.shuffleO=e.target.checked}),'Different option order for each student'),
+      h('label',{class:'chk'},h('input',{type:'checkbox',checked:d.showScore,onchange:e=>d.showScore=e.target.checked}),'Show score to students after they submit')),
+    /* PDF paper */
+    h('div',{class:'box'},h('b',{text:'Option 1: PDF paper'}),h('div',{class:'muted small',text:'Upload a question paper PDF. Students see it next to an answer sheet (A to D). The paper questions keep their numbers (Q1, Q2…). Questions you type below are still mixed differently for each student.'}),
+      h('div',{class:'mrow'},
+        h('label',{},'PDF file',h('input',{type:'file',accept:'application/pdf,.pdf',onchange:e=>{const f=e.target.files[0];if(!f)return;if(f.size>SETTINGS.maxFileMB*1048576){toast('PDF is bigger than '+SETTINGS.maxFileMB+' MB.');return}d.pdfFile=f;rer()}})),
+        h('label',{style:'max-width:150px'},'Questions in paper',h('input',{type:'number',min:'0',max:'100',value:d.sheetN,onchange:e=>{d.sheetN=Math.max(0,Math.min(100,+e.target.value||0));d.sheetKey=Array.from({length:d.sheetN},(_,i)=>d.sheetKey[i]||0);rer()}}))),
+      d.pdfFile?h('div',{class:'small',text:'Selected: '+d.pdfFile.name+' ('+fmtSize(d.pdfFile.size)+')'}):null,
+      d.sheetN?h('div',{class:'keyrow'},Array.from({length:d.sheetN},(_,i)=>h('label',{},'Q'+(i+1),h('select',{onchange:e=>d.sheetKey[i]=+e.target.value},['A','B','C','D'].map((l,k)=>h('option',{value:k,text:l,selected:(d.sheetKey[i]||0)===k}))))) ):null,
+      d.sheetN?h('div',{class:'muted small',text:'Pick the correct answer for each question above (answer key).'}):null),
+    /* typed questions */
+    h('div',{class:'box'},h('b',{text:'Option 2: write questions'}),
+      h('div',{class:'mrow'},
+        h('label',{style:'max-width:170px'},'Type',h('select',{id:'nqType',onchange:()=>nqToggle()},h('option',{value:'mcq',text:'Multiple choice'}),h('option',{value:'tf',text:'True / False'}),h('option',{value:'short',text:'Short answer'}))),
+        h('label',{style:'flex:3'},'Question',h('input',{id:'nqText',maxlength:'400'}))),
+      h('div',{id:'nqMcq',class:'mrow'},['A','B','C','D'].map((l,i)=>h('label',{style:'min-width:200px'},'Option '+l,h('input',{class:'nqo',maxlength:'150'}))),
+        h('label',{style:'max-width:120px'},'Correct',h('select',{id:'nqCorrect'},['A','B','C','D'].map((l,i)=>h('option',{value:i,text:l}))))),
+      h('div',{id:'nqTf',class:'mrow',hidden:true},h('label',{style:'max-width:150px'},'Correct',h('select',{id:'nqTfAns'},h('option',{value:'0',text:'True'}),h('option',{value:'1',text:'False'})))),
+      h('div',{id:'nqShort',class:'mrow',hidden:true},h('label',{},'Correct answer (use | to allow other spellings)',h('input',{id:'nqShortAns',maxlength:'150',placeholder:'Karachi|karachi city'}))),
+      h('div',{},h('button',{class:'btn',type:'button',text:'Add question',onclick:()=>addQ(rer)})),
+      h('label',{},'Or paste many questions (blank line between questions)',h('textarea',{id:'nqBulk',placeholder:'Q: Capital of Pakistan?\nA) Karachi\nB) Islamabad\nC) Lahore\nD) Quetta\nAnswer: B\n\nQ: The sun rises in the west.\nAnswer: False\n\nQ: 5 + 3 = ?\nAnswer: 8'})),
+      h('div',{},h('button',{class:'btn',type:'button',text:'Convert text into questions',onclick:()=>{const q=parseQuick($('#nqBulk').value);if(!q.length){toast('No questions found. Check the format.');return}d.qs.push(...q);toast(q.length+' questions added.');rer()}}))),
+    h('div',{class:'box'},h('b',{text:'Questions in this test ('+(d.qs.length+(d.sheetN||0))+')'}),
+      d.sheetN?h('div',{class:'small muted',text:'PDF paper: '+d.sheetN+' questions with answer key'}):null,
+      d.qs.length?d.qs.map((q,i)=>h('div',{class:'qli'},h('div',{},h('div',{text:(i+1)+'. '+q.text}),h('div',{class:'muted small',text:q.type==='short'?'Short answer: '+q.ans:q.opts.map((o,k)=>(k===q.ans?'✔ ':'')+String.fromCharCode(65+k)+') '+o).join('   ')})),
+        h('button',{class:'btn sm ghost',type:'button',text:'Remove',onclick:()=>{d.qs.splice(i,1);rer()}}))):h('div',{class:'muted small',text:'No typed questions yet.'})),
+    h('div',{class:'err',id:'tbErr',role:'alert'}),
+    h('div',{class:'mrow'},
+      h('button',{class:'btn primary',type:'button',text:'Start test now',onclick:()=>{const e=startTest();if(e)$('#tbErr').textContent=e}}),
+      h('button',{class:'btn',type:'button',text:'Save for later',onclick:()=>{if(!d.title.trim()){$('#tbErr').textContent='Give the test a title first.';return}if(!d.qs.length){$('#tbErr').textContent='Saving needs typed questions (PDF files are not saved).';return}const all=DB.get('lc_tests',[]);const cp=JSON.parse(JSON.stringify(Object.assign({},d,{pdfFile:null,sheetN:0,sheetKey:[]})));const k=all.findIndex(t=>t.title===cp.title);if(k>=0)all[k]=cp;else all.push(cp);DB.set('lc_tests',all.slice(-30));toast('Test saved on this device.');rer()}}),
+      h('button',{class:'btn ghost',type:'button',text:'Clear all',onclick:()=>{draft=newDraft();rer()}})));
+}
+function nqToggle(){const t=$('#nqType').value;$('#nqMcq').hidden=t!=='mcq';$('#nqTf').hidden=t!=='tf';$('#nqShort').hidden=t!=='short'}
+function addQ(rer){
+  const t=$('#nqType').value,text=$('#nqText').value.trim();if(!text){toast('Type the question first.');return}
+  let q;
+  if(t==='mcq'){const o=$$('.nqo').map(x=>x.value.trim());if(o.filter(Boolean).length<2){toast('Write at least 2 options.');return}
+    const ci=+$('#nqCorrect').value;if(!o[ci]){toast('The correct option is empty.');return}
+    const map=[];o.forEach((v,i)=>{if(v)map.push(i)});q={id:rid(5),type:'mcq',text,opts:map.map(i=>o[i]),ans:map.indexOf(ci)}}
+  else if(t==='tf')q={id:rid(5),type:'mcq',text,opts:['True','False'],ans:+$('#nqTfAns').value,fixed:true};
+  else{const a=$('#nqShortAns').value.trim();if(!a){toast('Write the correct answer.');return}q={id:rid(5),type:'short',text,ans:a}}
+  draft.qs.push(q);rer();
+}
+function buildTest(){
+  const d=draft;const qs=[];
+  for(let i=0;i<(d.sheetN||0);i++)qs.push({id:'s'+(i+1),type:'mcq',text:'Question '+(i+1)+' (see the PDF paper)',opts:['A','B','C','D'],ans:d.sheetKey[i]||0,fixed:true,sheet:true});
+  d.qs.forEach(q=>qs.push(JSON.parse(JSON.stringify(q))));
+  return {id:rid(8),title:d.title.trim()||'Class test',mode:d.mode,secs:d.mode==='perq'?Math.max(5,d.secs|0||60):Math.max(1,d.mins|0||20)*60,
+    shuffleQ:d.shuffleQ,shuffleO:d.shuffleO,showScore:d.showScore,hasPdf:!!(d.pdfFile&&d.sheetN>0),qs};
+}
+function stripAns(t){return Object.assign({},t,{qs:t.qs.map(q=>({id:q.id,type:q.type,text:q.text,opts:q.opts,fixed:q.fixed,sheet:q.sheet}))})}
+function startTest(){
+  if(!M.isHost)return 'Only the host can start a test.';
+  const d=draft;
+  if(d.pdfFile&&!d.sheetN)return 'You uploaded a PDF. Set how many questions are in the paper.';
+  if(d.sheetN&&!d.pdfFile)return 'Choose the PDF file for the paper, or set paper questions to 0.';
+  const t=buildTest();if(!t.qs.length)return 'Add at least one question.';
+  M.testFull=t;M.testPub=stripAns(t);M.results={};M.flags={};M.testOn=true;M.testStart=Date.now();M.tpdfFile=t.hasPdf?d.pdfFile:null;
+  M.testEndAt=t.mode==='total'?M.testStart+t.secs*1000:null;
+  closeModal('#tbModal');
+  bc({t:'tstart',test:M.testPub,remain:testRemain()});
+  if(t.hasPdf)sendTestPdf(Object.values(M.parts).filter(p=>!p.local));
+  clearInterval(M.hostTi);M.hostTi=setInterval(hostTick,500);
+  paintHostPanel();toast('Test started. Students now see only the test.');
+}
+function testRemain(){return M.testFull&&M.testFull.mode==='total'?Math.max(0,Math.round((M.testEndAt-Date.now())/1000)):(M.testFull?M.testFull.secs:null)}
+async function sendTestPdf(targets){
+  const f=M.tpdfFile;if(!f)return;const buf=await f.arrayBuffer();const CH=16384,n=Math.ceil(buf.byteLength/CH);
+  await Promise.all(targets.map(async p=>{try{
+    if(!p||!p.conn||!p.conn.open)return;p.conn.send({t:'tpmeta',name:f.name,size:f.size,n});
+    for(let i=0;i<n;i++){const dc=p.conn.dataChannel;while(dc&&dc.bufferedAmount>1048576)await sleep(40);if(!p.conn.open)return;p.conn.send({t:'tpchunk',i,d:buf.slice(i*CH,(i+1)*CH)});if(i%32===31)await sleep(0)}
+  }catch(e){}}));
+}
+function hostTick(){
+  if(M.testOn&&M.testEndAt&&Date.now()>=M.testEndAt){endTest();return}
+  paintHostPanel();
+}
+function studentsNow(){return Object.values(M.parts).filter(p=>!p.local&&p.hello&&p.role==='student')}
+function paintHostPanel(){
+  const P=$('#testPanel');if(!M.testPub){P.hidden=true;return}P.hidden=false;
+  const subs=Object.keys(M.results||{}).length,tot=Math.max(studentsNow().length,subs);
+  const sw=Object.values(M.flags||{}).reduce((a,b)=>a+b,0);
+  const left=M.testOn&&M.testEndAt?fmtClock(Math.ceil((M.testEndAt-Date.now())/1000)):null;
+  P.replaceChildren(
+    h('div',{style:'display:flex;justify-content:space-between;gap:10px;align-items:center'},h('b',{text:M.testPub.title}),h('span',{class:'pill'+(M.testOn?' live':''),text:M.testOn?'RUNNING':'ENDED'})),
+    h('div',{class:'small muted',text:'Submitted '+subs+' of '+tot+(left?'  ·  Time left '+left:'')+(sw?'  ·  Tab switches '+sw:'')}),
+    h('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},
+      M.testOn?h('button',{class:'btn sm danger',type:'button',text:'End test',onclick:()=>endTest()}):h('button',{class:'btn sm primary',type:'button',text:'New test',onclick:()=>{M.testPub=null;M.testFull=null;paintHostPanel();openBuilder()}}),
+      h('button',{class:'btn sm',type:'button',text:'Results',onclick:openResults}),
+      !M.testOn?h('button',{class:'btn sm ghost',type:'button',text:'Close',onclick:()=>{M.testPub=null;paintHostPanel()}}):null));
+}
+function endTest(){
+  if(!M.testOn)return;M.testOn=false;clearInterval(M.hostTi);bc({t:'tend'});
+  const all=DB.get('lc_testresults',[]);all.push({title:M.testPub.title,cls:M.cls.name,ts:Date.now(),total:M.testFull.qs.length,rows:Object.values(M.results).map(r=>({name:r.name,score:r.score,sw:r.sw}))});DB.set('lc_testresults',all.slice(-30));
+  paintHostPanel();setTimeout(openResults,600);toast('Test ended.');
+}
+function gradeAnswer(from,d){
+  if(!M.testOn&&!(M.testFull&&M.testFull.id===d.tid))return;
+  if(!M.testFull||d.tid!==M.testFull.id)return;
+  let score=0;const t=M.testFull;
+  t.qs.forEach(q=>{const a=d.answers&&d.answers[q.id];if(a==null||a==='')return;
+    if(q.type==='mcq'){if(+a===q.ans)score++}else if(q.ans.split('|').map(norm).includes(norm(a)))score++});
+  M.results[d.uid]={uid:d.uid,name:d.name,score,total:t.qs.length,sw:d.sw||0,answered:Object.keys(d.answers||{}).length,at:Date.now()};
+  sendTo(from,{t:'tres',show:!!t.showScore,score,total:t.qs.length});
+  paintHostPanel();if($('#resModal'))openResults();
+}
+function openResults(){
+  if(!M.testFull)return;closeModal('#resModal');
+  const rows=Object.values(M.results||{}).sort((a,b)=>b.score-a.score);const t=M.testFull;
+  const missing=studentsNow().filter(p=>!M.results[p.uid]);
+  const m=h('div',{class:'modal',id:'resModal'},h('div',{class:'modal-card'},
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{text:'Results: '+t.title}),h('button',{class:'btn sm ghost',type:'button',text:'Close',onclick:()=>closeModal('#resModal')})),
+    rows.length?h('div',{class:'scroll-x'},h('table',{class:'table'},h('thead',{},h('tr',{},['Student','Score','Percent','Answered','Tab switches'].map(x=>h('th',{text:x})))),
+      h('tbody',{},rows.map(r=>h('tr',{},h('td',{text:r.name}),h('td',{text:r.score+' / '+r.total}),h('td',{text:Math.round(r.score/r.total*100)+'%'}),h('td',{text:r.answered+' / '+r.total}),h('td',{text:String(r.sw)})))))):h('div',{class:'empty',text:'No answers submitted yet.'}),
+    missing.length?h('div',{class:'muted small',text:'Not submitted yet: '+missing.map(p=>p.name).join(', ')}):null,
+    h('div',{class:'mrow'},
+      h('button',{class:'btn',type:'button',text:'Download CSV',onclick:()=>download('results-'+t.title.replace(/[^\w-]+/g,'_')+'.csv','Name,Score,Total,Percent,Tab switches\n'+rows.map(r=>[r.name,r.score,r.total,Math.round(r.score/r.total*100)+'%',r.sw].map(csvCell).join(',')).join('\n'),'text/csv')}),
+      M.testOn?h('button',{class:'btn danger',type:'button',text:'End test now',onclick:()=>{endTest()}}):null)));
+  document.body.append(m);
+}
+
+/* ---- student: taking the test ---- */
+function startStudentTest(test,remain,done){
+  if(M.host||M.isHost)return;
+  closeStudentTest();
+  const r=rng(hashStr(me.id+test.id));
+  const idx=test.qs.map((_,i)=>i);const fixedN=test.qs.filter(q=>q.sheet).length;const order=test.shuffleQ?idx.slice(0,fixedN).concat(shuf(idx.slice(fixedN),r)):idx;
+  const opts={};test.qs.forEach(q=>{if(q.type==='mcq'){const oi=q.opts.map((_,i)=>i);opts[q.id]=(test.shuffleO&&!q.fixed)?shuf(oi,r):oi}});
+  const T=M.tt={test,order,opts,ans:{},i:0,sw:0,submitted:!!done,deadline:test.mode==='total'?Date.now()+(remain==null?test.secs:remain)*1000:null,qEnd:test.mode==='perq'?Date.now()+test.secs*1000:null};
+  M.testActive=true;$('#side').hidden=true;M.side=null;layout();
+  const L=$('#testLayer');L.hidden=false;L.oncontextmenu=e=>e.preventDefault();
+  L.replaceChildren(
+    h('div',{class:'tt-head'},h('div',{class:'tt-title',text:test.title}),h('div',{class:'tt-prog',id:'ttProg'}),h('div',{class:'tt-timer',id:'ttTimer',text:'--:--'})),
+    h('div',{class:'tt-barw'},h('div',{class:'tt-bar',id:'ttBar'})),
+    h('div',{class:'tt-main'},test.hasPdf?h('div',{class:'tt-pdf',id:'ttPdf'},h('div',{class:'muted',style:'padding:20px',text:'Loading the paper…'})):null,h('div',{class:'tt-q',id:'ttQ'})));
+  document.addEventListener('visibilitychange',visSw);
+  if(M.tpdf&&M.tpdf.url)attachTestPdf();
+  if(T.submitted)drawDone();else drawQ();
+  T.iv=setInterval(tickTest,250);tickTest();
+  sys('A test started: '+test.title);
+}
+function visSw(){const T=M.tt;if(document.hidden&&T&&!T.submitted){T.sw++;toast('Stay on this tab. The teacher can see tab switches.',4000);if(M.hostConn&&M.hostConn.open)try{M.hostConn.send({t:'tflag',uid:me.id,sw:T.sw})}catch(e){}}}
+function loadPdfJs(){return new Promise((res,rej)=>{
+  if(window.pdfjsLib)return res(window.pdfjsLib);
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}res(window.pdfjsLib)};
+  sc.onerror=()=>rej(new Error('pdfjs'));document.head.append(sc);
+})}
+async function attachTestPdf(){
+  const box=$('#ttPdf');if(!box||!M.tpdf||!M.tpdf.url)return;const url=M.tpdf.url;
+  const link=h('a',{class:'small',href:url,target:'_blank',rel:'noopener',style:'padding:6px 10px;color:var(--accent)',text:'Open the PDF in a new tab'});
+  box.style.gridTemplateRows='1fr auto';
+  const fallback=()=>{if(!$('#ttPdf'))return;box.replaceChildren(h('iframe',{src:url,title:'Question paper'}),link)};
+  try{
+    const lib=await loadPdfJs();const doc=await lib.getDocument({url}).promise;
+    if(!$('#ttPdf')||!M.tpdf||M.tpdf.url!==url)return;
+    const pages=h('div',{style:'overflow:auto;padding:8px;display:grid;gap:8px;align-content:start;max-height:100%'});
+    box.replaceChildren(pages,link);
+    const w=Math.max(280,(pages.clientWidth||box.clientWidth||600)-24),dpr=Math.min(2,window.devicePixelRatio||1);
+    for(let i=1;i<=doc.numPages;i++){
+      const pg=await doc.getPage(i),v0=pg.getViewport({scale:1}),sc=w/v0.width,vp=pg.getViewport({scale:sc*dpr});
+      const cv=h('canvas',{style:'width:100%;background:#fff;border-radius:6px'});cv.width=vp.width;cv.height=vp.height;pages.append(cv);
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    }
+  }catch(e){fallback()}
+}
+function tickTest(){
+  const T=M.tt;if(!T||T.submitted)return;const t=T.test,now=Date.now();let left;
+  if(t.mode==='total'){left=Math.ceil((T.deadline-now)/1000);if(left<=0){submitTest(true);return}}
+  else{left=Math.ceil((T.qEnd-now)/1000);if(left<=0){nextQ(true);return}}
+  const el=$('#ttTimer');if(el){el.textContent=fmtClock(left);el.classList.toggle('low',left<=10)}
+  const bar=$('#ttBar');if(bar)bar.style.width=Math.max(0,left/t.secs*100)+'%';
+}
+function drawQ(){
+  const T=M.tt,t=T.test,n=t.qs.length,q=t.qs[T.order[T.i]],box=$('#ttQ');if(!box)return;
+  $('#ttProg').textContent='Question '+(T.i+1)+' of '+n;
+  const card=h('div',{class:'tt-card'},h('div',{class:'tt-qtext',text:q.text}));
+  if(q.type==='mcq'){
+    const ord=T.opts[q.id];
+    ord.forEach((oi,k)=>{const b=h('button',{type:'button',class:'tt-opt'+(T.ans[q.id]===oi?' on':''),text:String.fromCharCode(65+k)+'.  '+q.opts[oi],onclick:()=>{T.ans[q.id]=oi;$$('.tt-opt',card).forEach(x=>x.classList.remove('on'));b.classList.add('on');paintPal()}});card.append(b)});
+  }else{
+    const inp=h('input',{placeholder:'Type your answer',maxlength:'150',autocomplete:'off',value:T.ans[q.id]||'',oninput:e=>{T.ans[q.id]=e.target.value;paintPal()}});card.append(inp);setTimeout(()=>inp.focus(),50);
+  }
+  const foot=h('div',{class:'tt-foot'});
+  if(t.mode==='total'&&T.i>0)foot.append(h('button',{class:'btn',type:'button',text:'Previous',onclick:()=>{T.i--;drawQ()}}));
+  const last=T.i===n-1;
+  if(!last)foot.append(h('button',{class:'btn primary',type:'button',text:'Next',onclick:()=>nextQ(false)}));
+  if(last||t.mode==='total')foot.append(h('button',{class:'btn '+(last?'primary':'ghost'),type:'button',text:'Submit test',onclick:()=>{if(confirm('Submit your test now?'))submitTest(false)}}));
+  const parts=[card,foot];
+  if(t.mode==='total'){const pal=h('div',{class:'tt-pal',id:'ttPal'});parts.push(pal)}
+  else parts.push(h('div',{class:'muted small',text:'Each question has its own timer. You cannot go back.'}));
+  box.replaceChildren(...parts);paintPal();
+  if(t.mode==='perq'){T.qEnd=T.qEnd||Date.now()+t.secs*1000;tickTest()}
+}
+function paintPal(){
+  const T=M.tt;const pal=$('#ttPal');if(!pal||!T)return;
+  pal.replaceChildren(...T.order.map((qi,k)=>{const q=T.test.qs[qi];const a=T.ans[q.id];return h('button',{type:'button',class:(k===T.i?'cur ':'')+(a!=null&&a!==''?'ans':''),text:String(k+1),onclick:()=>{T.i=k;drawQ()}})}));
+}
+function nextQ(auto){
+  const T=M.tt;if(!T||T.submitted)return;
+  if(T.i>=T.test.qs.length-1){submitTest(auto);return}
+  T.i++;if(T.test.mode==='perq')T.qEnd=Date.now()+T.test.secs*1000;drawQ();
+}
+function submitTest(auto){
+  const T=M.tt;if(!T||T.submitted)return;T.submitted=true;
+  if(M.hostConn&&M.hostConn.open)try{M.hostConn.send({t:'tans',tid:T.test.id,uid:me.id,name:me.name,answers:T.ans,sw:T.sw})}catch(e){}
+  const el=$('#ttTimer');if(el)el.classList.remove('low');
+  drawDone();if(auto)toast('Time is up. Your answers were submitted.',4000);
+}
+function drawDone(){
+  const T=M.tt,box=$('#ttQ');if(!T||!box)return;
+  const r=T.res;
+  box.replaceChildren(h('div',{class:'tt-card tt-done'},
+    h('div',{style:'font-size:2.4rem',text:'✅'}),h('h2',{text:'Test submitted'}),
+    r&&r.show?h('div',{style:'font-size:1.4rem;font-weight:700',text:'Your score: '+r.score+' / '+r.total}):h('div',{class:'muted',text:r?'Your teacher will share your result.':'Sending your answers…'}),
+    T.ended?h('button',{class:'btn primary',type:'button',text:'Back to class',onclick:closeStudentTest}):h('div',{class:'muted small',text:'Please wait. The class returns when the teacher ends the test.'})));
+  $('#ttProg').textContent='Finished';const tm=$('#ttTimer');if(tm)tm.textContent='--:--';
+}
+function closeStudentTest(){
+  const T=M.tt;if(T)clearInterval(T.iv);
+  document.removeEventListener('visibilitychange',visSw);
+  const L=$('#testLayer');if(L){L.hidden=true;L.replaceChildren()}
+  if(M.tpdf&&M.tpdf.url)try{URL.revokeObjectURL(M.tpdf.url)}catch(e){}
+  M.tt=null;M.tpdf=null;M.testActive=false;
+}
+
+boot();
+})();
+</script>
+</body>
+</html>
