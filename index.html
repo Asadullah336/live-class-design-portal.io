@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitHub Repo Storage App</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>GitHub Direct Repository Storage</h1>
+    <p class="subtitle">Zero <code>localStorage</code> — all data is read from and saved directly to <code>data.json</code> in your GitHub repository.</p>
+
+    <!-- Step 1: Connection Settings -->
+    <section class="card" id="config-section">
+      <h2>1. Connect to GitHub Repository</h2>
+      <div class="grid">
+        <label>
+          GitHub Username / Owner
+          <input type="text" id="owner" placeholder="e.g. john-doe" />
+        </label>
+        <label>
+          Repository Name
+          <input type="text" id="repo" placeholder="e.g. my-app-data" />
+        </label>
+        <label>
+          Branch
+          <input type="text" id="branch" value="main" />
+        </label>
+        <label>
+          Data File Path
+          <input type="text" id="path" value="data.json" />
+        </label>
+      </div>
+      <label class="full-width">
+        Fine-Grained Personal Access Token (Contents: Read &amp; Write)
+        <input type="password" id="token" placeholder="github_pat_..." />
+      </label>
+      <p class="hint">Your token stays in memory for this session only. It is never saved to <code>localStorage</code> or committed to GitHub.</p>
+      <div class="actions">
+        <button id="btn-connect" class="primary">Connect &amp; Load Data</button>
+        <span id="status" class="status">Not connected</span>
+      </div>
+    </section>
+
+    <!-- Step 2: Add New Record -->
+    <section class="card" id="entry-section" hidden>
+      <h2>2. Add Record to Repository</h2>
+      <form id="record-form" class="grid">
+        <label>
+          Name / Account Title
+          <input type="text" id="record-name" placeholder="e.g. Main Office Account" required />
+        </label>
+        <label>
+          Details / Notes
+          <input type="text" id="record-value" placeholder="e.g. Active - PC 2" required />
+        </label>
+        <div class="actions full-width">
+          <button type="submit" class="primary">Save to GitHub</button>
+          <button type="button" id="btn-refresh">Refresh from GitHub</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Step 3: Live Repository Data -->
+    <section class="card" id="data-section" hidden>
+      <h2>3. Stored Records (Live from <code>data.json</code>)</h2>
+      <p class="hint">Last synced: <span id="last-synced">—</span></p>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Details</th>
+            <th>Updated</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="records-body"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
